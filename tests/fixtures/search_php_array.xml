@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/"
+     xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Search: array</title>
+    <link>/search?pattern=array&amp;books.name=php.net_en_all&amp;format=xml&amp;start=0&amp;pageLength=3</link>
+    <description>Search result for array</description>
+    <opensearch:totalResults>3,387</opensearch:totalResults>
+    <opensearch:startIndex>0</opensearch:startIndex>
+    <opensearch:itemsPerPage>3</opensearch:itemsPerPage>
+    <atom:link rel="search" type="application/opensearchdescription+xml" href="/search/searchdescription.xml"/>
+    <opensearch:Query role="request"
+      searchTerms="array"
+      startIndex="0"
+      count="3"
+    />
+    <item>
+      <title>PHP: Array Functions - Manual</title>
+      <link>/content/php.net_en_all_2024-08/www.php.net/manual/en/ref.array.php</link>
+        <description>...<b>Array</b> Functions See Also See also is_array(), explode(), implode(), preg_split(), and unset(). Table of Contents <b>array</b> — Create an <b>array</b> array_change_key_case — Changes the case of all keys in an <b>array</b> array_chunk — Split an <b>array</b> into chunks array_column — Return the values from a single column in the input <b>array</b> array_combine — Creates an <b>array</b> by using one <b>array</b> for keys and another for its values array_count_values — Counts the occurrences of each distinct value in an <b>array</b>......</description>
+        <book>
+          <title>PHP Manual</title>
+        </book>
+        <wordCount>3,365</wordCount>
+    </item>
+    <item>
+      <title>PHP: Arrays - Manual</title>
+      <link>/content/php.net_en_all_2024-08/www.php.net/manual/en/book.array.php</link>
+        <description>...<b>Array</b> Functions <b>array</b> — Create an <b>array</b> array_change_key_case — Changes the case of all keys in an <b>array</b> array_chunk — Split an <b>array</b> into chunks array_column — Return the values from a single column in the input <b>array</b> array_combine — Creates an <b>array</b> by using one <b>array</b> for keys and another for its values array_count_values — Counts the occurrences of each distinct value in an <b>array</b> array_diff — Computes the difference of arrays array_diff_assoc — Computes the difference of......</description>
+        <book>
+          <title>PHP Manual</title>
+        </book>
+        <wordCount>2,793</wordCount>
+    </item>
+    <item>
+      <title>PHP: array - Manual</title>
+      <link>/content/php.net_en_all_2024-08/www.php.net/manual/en/function.array.php</link>
+        <description>...<b>Array</b> Functions PHP Manual Function Reference Variable and Type Related Extensions Arrays <b>Array</b> Functions Change language: English German Spanish French Italian Japanese Brazilian Portuguese Russian Turkish Ukrainian Chinese (Simplified) Other <b>array</b> (PHP 4, PHP 5, PHP 7, PHP 8) <b>array</b> — Create an <b>array</b> Description <b>array</b>(mixed ...$values): <b>array</b> Creates an <b>array</b>. Read the section on the <b>array</b> type for more information on what an <b>array</b> is. Parameters values Syntax "index =&gt; values"......</description>
+        <book>
+          <title>PHP Manual</title>
+        </book>
+        <wordCount>5,768</wordCount>
+    </item>
+  </channel>
+</rss>

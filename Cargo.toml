@@ -1,0 +1,55 @@
+[package]
+name = "kiwix-mcp-server"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "MCP server for accessing offline Wikipedia and other content through Kiwix"
+license = "MIT"
+
+[lib]
+name = "kiwix_mcp_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kiwix-mcp-server"
+path = "src/main.rs"
+
+[dependencies]
+# default-features off: the defaults add a second base64 (0.23 next to reqwest's 0.22) that
+# nothing here uses — every tool result is a text block.
+rmcp = { version = "3.1", default-features = false, features = [
+    "server",
+    "macros",
+    "transport-io",
+    "schemars",
+] }
+tokio = { version = "1", features = ["macros", "rt", "io-std", "sync"] }
+# No TLS, no HTTP/2, no charset: kiwix-serve is a local HTTP/1.1 origin serving UTF-8.
+reqwest = { version = "0.13", default-features = false }
+roxmltree = "0.21"
+# default-features off: the default `main` feature exists for scraper's own CLI binary and
+# pulls in getopts, an argument parser this crate avoids on purpose.
+scraper = { version = "0.27", default-features = false, features = ["errors"] }
+html2text = "0.17"
+serde = { version = "1", features = ["derive"] }
+schemars = "1"
+thiserror = "2"
+url = "2.5"
+
+[dev-dependencies]
+# Already in the release graph via rmcp; a direct dev-dependency only for schema assertions.
+serde_json = "1"
+wiremock = "0.6"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# The one CPU-bound crate: it parses every article. Costs 16 KB of binary (measured) for
+# full optimization where "s" would throttle the hot path.
+[profile.release.package.html5ever]
+opt-level = 3

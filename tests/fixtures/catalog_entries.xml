@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"
+      xmlns:dc="http://purl.org/dc/terms/"
+      xmlns:opds="https://specs.opds.io/opds-1.2"
+      xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+  <id>cdbe635e-d752-7fa4-b0c1-cc2a9f743959</id>
+
+  <link rel="self"
+        href="/catalog/v2/entries?count=2&amp;lang=eng"
+        type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="start"
+        href="/catalog/v2/root.xml"
+        type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+  <link rel="up"
+        href="/catalog/v2/root.xml"
+        type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+
+  <title>Filtered Entries (count=2&amp;lang=eng)</title>
+  <updated>2026-08-07T07:13:26Z</updated>
+  <totalResults>1286</totalResults>
+  <startIndex>0</startIndex>
+  <itemsPerPage>2</itemsPerPage>
+  <entry>
+    <id>urn:uuid:9528fea1-132e-9621-e133-e8a6c200e8c7</id>
+    <title>スタック・オーバーフロー</title>
+    <updated>2026-02-04T00:00:00Z</updated>
+    <summary>熱狂的でプロフェッショナルなプログラマーのためのQ&amp;A</summary>
+    <language>eng,jpn</language>
+    <name>ja.stackoverflow.com_mul_all</name>
+    <flavour></flavour>
+    <category>stack_exchange</category>
+    <tags>stack_exchange;_category:stack_exchange;_details:no;_videos:no;_ftindex:no;_pictures:yes</tags>
+    <articleCount>46764</articleCount>
+    <mediaCount>266</mediaCount>
+    <link rel="http://opds-spec.org/image/thumbnail"
+          href="/catalog/v2/illustration/9528fea1-132e-9621-e133-e8a6c200e8c7/?size=48"
+          type="image/png;width=48;height=48;scale=1"/>
+    <link type="text/html" href="https://browse.library.kiwix.org/content/ja.stackoverflow.com_mul_all_2026-02" />
+    <author>
+      <name>Stack Exchange</name>
+    </author>
+    <publisher>
+      <name>openZIM</name>
+    </publisher>
+    <dc:issued>2026-02-04T00:00:00Z</dc:issued>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://lb.download.kiwix.org/zim/stack_exchange/ja.stackoverflow.com_mul_all_2026-02.zim.meta4" length="236789760" />
+  </entry>
+  <entry>
+    <id>urn:uuid:600c47c6-a792-0f78-8fcc-9c05cf1c556b</id>
+    <title>PHP Manual</title>
+    <updated>2024-08-13T00:00:00Z</updated>
+    <summary>PHP Manual</summary>
+    <language>eng</language>
+    <name>php.net_en_all</name>
+    <flavour></flavour>
+    <category>other</category>
+    <tags>_category:other;_ftindex:yes;_pictures:yes;_videos:yes;_details:yes</tags>
+    <articleCount>11604</articleCount>
+    <mediaCount>76</mediaCount>
+    <link rel="http://opds-spec.org/image/thumbnail"
+          href="/catalog/v2/illustration/600c47c6-a792-0f78-8fcc-9c05cf1c556b/?size=48"
+          type="image/png;width=48;height=48;scale=1"/>
+    <link type="text/html" href="https://browse.library.kiwix.org/content/php.net_en_all_2024-08" />
+    <author>
+      <name>-</name>
+    </author>
+    <publisher>
+      <name>openZIM</name>
+    </publisher>
+    <dc:issued>2024-08-13T00:00:00Z</dc:issued>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://lb.download.kiwix.org/zim/zimit/php.net_en_all_2024-08.zim.meta4" length="32847872" />
+  </entry>
+</feed>

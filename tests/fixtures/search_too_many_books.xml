@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8">
+<error>Invalid request</error>
+<detail>The requested URL "/search?pattern=test&format=xml&pageLength=10&start=0" is not a valid request.</detail>
+<detail>Too many books requested (1,286) where limit is 5</detail>

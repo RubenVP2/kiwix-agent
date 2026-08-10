@@ -1,0 +1,1408 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+
+
+<!-- WB Insert -->
+<script src="../../../_zim_static/wombat.js"></script>
+<script src="../../../_zim_static/wombatSetup.js"></script>
+<script>
+  // Get the current url we are serving from.
+  // We cannot know it at zim creation as it depends of our server.
+  const current_url = (function () {
+    var href = new URL(window.location.href);
+    href.hash = "";
+
+    return href.toString();
+  })();
+
+  const wbinfo = wombatSetup.getWombatInfo(
+    current_url,
+    "www.php.net",
+    "https",
+    "https://www.php.net/manual/en/function.array.php",
+    current_url.substring(0, current_url.length - ("www.php.net/manual/en/function.array.php".length))
+  );
+
+  if (window && window._WBWombatInit) {
+    window._WBWombatInit(wbinfo);
+  }
+</script>
+
+
+<!-- End WB Insert -->
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>PHP: array - Manual </title>
+
+ <link rel="icon" type="image/svg+xml" sizes="any" href="../../favicon.svg%3Fv%3D2">
+ <link rel="icon" type="image/png" sizes="196x196" href="../../favicon-196x196.png%3Fv%3D2">
+ <link rel="icon" type="image/png" sizes="32x32" href="../../favicon-32x32.png%3Fv%3D2">
+ <link rel="icon" type="image/png" sizes="16x16" href="../../favicon-16x16.png%3Fv%3D2">
+ <link rel="shortcut icon" href="../../favicon.ico%3Fv%3D2">
+
+ <link rel="search" type="application/opensearchdescription+xml" href="../../../php.net/phpnetimprovedsearch.src" title="Add PHP.net search">
+ <link rel="alternate" type="application/atom+xml" href="../../releases/feed.php" title="PHP Release feed">
+ <link rel="alternate" type="application/atom+xml" href="../../feed.atom" title="PHP: Hypertext Preprocessor">
+
+ <link rel="canonical" href="function.array.php">
+ <link rel="shorturl" href="../../array">
+ <link rel="alternate" href="../../array" hreflang="x-default">
+
+ <link rel="contents" href="index.php">
+ <link rel="index" href="ref.array.php">
+ <link rel="prev" href="ref.array.php">
+ <link rel="next" href="function.array-change-key-case.php">
+
+ <link rel="alternate" href="function.array.php" hreflang="en">
+ <link rel="alternate" href="../de/function.array.php" hreflang="de">
+ <link rel="alternate" href="../es/function.array.php" hreflang="es">
+ <link rel="alternate" href="../fr/function.array.php" hreflang="fr">
+ <link rel="alternate" href="../it/function.array.php" hreflang="it">
+ <link rel="alternate" href="../ja/function.array.php" hreflang="ja">
+ <link rel="alternate" href="../pt_BR/function.array.php" hreflang="pt_BR">
+ <link rel="alternate" href="../ru/function.array.php" hreflang="ru">
+ <link rel="alternate" href="../tr/function.array.php" hreflang="tr">
+ <link rel="alternate" href="../uk/function.array.php" hreflang="uk">
+ <link rel="alternate" href="../zh/function.array.php" hreflang="zh">
+
+<link rel="stylesheet" type="text/css" href="../../cached.php%3Ft%3D1707321815%26f%3D/fonts/Fira/fira.css" media="screen">
+<link rel="stylesheet" type="text/css" href="../../cached.php%3Ft%3D1707321815%26f%3D/fonts/Font-Awesome/css/fontello.css" media="screen">
+<link rel="stylesheet" type="text/css" href="../../cached.php%3Ft%3D1723177202%26f%3D/styles/theme-base.css" media="screen">
+<link rel="stylesheet" type="text/css" href="../../cached.php%3Ft%3D1720213803%26f%3D/styles/theme-medium.css" media="screen">
+
+ 
+
+<meta name="Description" content="PHP is a popular general-purpose scripting language that powers everything from your blog to the most popular websites in the world." />
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:site" content="@official_php" />
+<meta name="twitter:title" content="PHP: Hypertext Preprocessor" />
+<meta name="twitter:description" content="PHP is a popular general-purpose scripting language that powers everything from your blog to the most popular websites in the world." />
+<meta name="twitter:creator" content="@official_php" />
+<meta name="twitter:image:src" content="https://www.php.net/images/meta-image.png" />
+
+<meta itemprop="name" content="PHP: Hypertext Preprocessor" />
+<meta itemprop="description" content="PHP is a popular general-purpose scripting language that powers everything from your blog to the most popular websites in the world." />
+<meta itemprop="image" content="https://www.php.net/images/meta-image.png" />
+
+<meta property="og:image" content="https://www.php.net/images/meta-image.png" />
+<meta property="og:description" content="PHP is a popular general-purpose scripting language that powers everything from your blog to the most popular websites in the world." />
+
+<link href="../../../fosstodon.org/%40php" rel="me" />
+</head>
+<body class="docs ">
+
+<nav id="head-nav" class="navbar navbar-fixed-top">
+  <div class="navbar-inner clearfix">
+    <a href="https://www.php.net/" class="brand"><img src="../../images/logos/php-logo.svg" width="48" height="24" alt="php"></a>
+    <div id="mainmenu-toggle-overlay"></div>
+    <input type="checkbox" id="mainmenu-toggle">
+    <ul class="nav">
+      <li class=""><a href="https://www.php.net/downloads">Downloads</a></li>
+      <li class="active"><a href="https://www.php.net/docs.php">Documentation</a></li>
+      <li class=""><a href="https://www.php.net/get-involved">Get Involved</a></li>
+      <li class=""><a href="https://www.php.net/support">Help</a></li>
+      <li class="">
+        <a href="https://www.php.net/releases/8.3/index.php">
+          <img src="../../images/php8/logo_php8_3.svg" alt="php8.3" height="22" width="60">
+        </a>
+      </li>
+    </ul>
+    <form class="navbar-search" id="topsearch" action="/search.php">
+      <input type="hidden" name="show" value="quickref">
+      <input type="search" name="pattern" class="search-query" placeholder="Search" accesskey="s">
+    </form>
+  </div>
+  <div id="flash-message"></div>
+</nav>
+<nav id="trick"><div><dl>
+<dt><a href="getting-started.php">Getting Started</a></dt>
+	<dd><a href="introduction.php">Introduction</a></dd>
+	<dd><a href="tutorial.php">A simple tutorial</a></dd>
+<dt><a href="langref.php">Language Reference</a></dt>
+	<dd><a href="language.basic-syntax.php">Basic syntax</a></dd>
+	<dd><a href="language.types.php">Types</a></dd>
+	<dd><a href="language.variables.php">Variables</a></dd>
+	<dd><a href="language.constants.php">Constants</a></dd>
+	<dd><a href="language.expressions.php">Expressions</a></dd>
+	<dd><a href="language.operators.php">Operators</a></dd>
+	<dd><a href="language.control-structures.php">Control Structures</a></dd>
+	<dd><a href="language.functions.php">Functions</a></dd>
+	<dd><a href="language.oop5.php">Classes and Objects</a></dd>
+	<dd><a href="language.namespaces.php">Namespaces</a></dd>
+	<dd><a href="language.enumerations.php">Enumerations</a></dd>
+	<dd><a href="language.errors.php">Errors</a></dd>
+	<dd><a href="language.exceptions.php">Exceptions</a></dd>
+	<dd><a href="language.fibers.php">Fibers</a></dd>
+	<dd><a href="language.generators.php">Generators</a></dd>
+	<dd><a href="language.attributes.php">Attributes</a></dd>
+	<dd><a href="language.references.php">References Explained</a></dd>
+	<dd><a href="reserved.variables.php">Predefined Variables</a></dd>
+	<dd><a href="reserved.exceptions.php">Predefined Exceptions</a></dd>
+	<dd><a href="reserved.interfaces.php">Predefined Interfaces and Classes</a></dd>
+	<dd><a href="reserved.attributes.php">Predefined Attributes</a></dd>
+	<dd><a href="context.php">Context options and parameters</a></dd>
+	<dd><a href="wrappers.php">Supported Protocols and Wrappers</a></dd>
+</dl>
+<dl>
+<dt><a href="security.php">Security</a></dt>
+	<dd><a href="security.intro.php">Introduction</a></dd>
+	<dd><a href="security.general.php">General considerations</a></dd>
+	<dd><a href="security.cgi-bin.php">Installed as CGI binary</a></dd>
+	<dd><a href="security.apache.php">Installed as an Apache module</a></dd>
+	<dd><a href="security.sessions.php">Session Security</a></dd>
+	<dd><a href="security.filesystem.php">Filesystem Security</a></dd>
+	<dd><a href="security.database.php">Database Security</a></dd>
+	<dd><a href="security.errors.php">Error Reporting</a></dd>
+	<dd><a href="security.variables.php">User Submitted Data</a></dd>
+	<dd><a href="security.hiding.php">Hiding PHP</a></dd>
+	<dd><a href="security.current.php">Keeping Current</a></dd>
+<dt><a href="features.php">Features</a></dt>
+	<dd><a href="features.http-auth.php">HTTP authentication with PHP</a></dd>
+	<dd><a href="features.cookies.php">Cookies</a></dd>
+	<dd><a href="features.sessions.php">Sessions</a></dd>
+	<dd><a href="features.file-upload.php">Handling file uploads</a></dd>
+	<dd><a href="features.remote-files.php">Using remote files</a></dd>
+	<dd><a href="features.connection-handling.php">Connection handling</a></dd>
+	<dd><a href="features.persistent-connections.php">Persistent Database Connections</a></dd>
+	<dd><a href="features.commandline.php">Command line usage</a></dd>
+	<dd><a href="features.gc.php">Garbage Collection</a></dd>
+	<dd><a href="features.dtrace.php">DTrace Dynamic Tracing</a></dd>
+</dl>
+<dl>
+<dt><a href="funcref.php">Function Reference</a></dt>
+	<dd><a href="refs.basic.php.php">Affecting PHP's Behaviour</a></dd>
+	<dd><a href="refs.utilspec.audio.php">Audio Formats Manipulation</a></dd>
+	<dd><a href="refs.remote.auth.php">Authentication Services</a></dd>
+	<dd><a href="refs.utilspec.cmdline.php">Command Line Specific Extensions</a></dd>
+	<dd><a href="refs.compression.php">Compression and Archive Extensions</a></dd>
+	<dd><a href="refs.crypto.php">Cryptography Extensions</a></dd>
+	<dd><a href="refs.database.php">Database Extensions</a></dd>
+	<dd><a href="refs.calendar.php">Date and Time Related Extensions</a></dd>
+	<dd><a href="refs.fileprocess.file.php">File System Related Extensions</a></dd>
+	<dd><a href="refs.international.php">Human Language and Character Encoding Support</a></dd>
+	<dd><a href="refs.utilspec.image.php">Image Processing and Generation</a></dd>
+	<dd><a href="refs.remote.mail.php">Mail Related Extensions</a></dd>
+	<dd><a href="refs.math.php">Mathematical Extensions</a></dd>
+	<dd><a href="refs.utilspec.nontext.php">Non-Text MIME Output</a></dd>
+	<dd><a href="refs.fileprocess.process.php">Process Control Extensions</a></dd>
+	<dd><a href="refs.basic.other.php">Other Basic Extensions</a></dd>
+	<dd><a href="refs.remote.other.php">Other Services</a></dd>
+	<dd><a href="refs.search.php">Search Engine Extensions</a></dd>
+	<dd><a href="refs.utilspec.server.php">Server Specific Extensions</a></dd>
+	<dd><a href="refs.basic.session.php">Session Extensions</a></dd>
+	<dd><a href="refs.basic.text.php">Text Processing</a></dd>
+	<dd><a href="refs.basic.vartype.php">Variable and Type Related Extensions</a></dd>
+	<dd><a href="refs.webservice.php">Web Services</a></dd>
+	<dd><a href="refs.utilspec.windows.php">Windows Only Extensions</a></dd>
+	<dd><a href="refs.xml.php">XML Manipulation</a></dd>
+	<dd><a href="refs.ui.php">GUI Extensions</a></dd>
+</dl>
+<dl>
+<dt>Keyboard Shortcuts</dt><dt>?</dt>
+<dd>This help</dd>
+<dt>j</dt>
+<dd>Next menu item</dd>
+<dt>k</dt>
+<dd>Previous menu item</dd>
+<dt>g p</dt>
+<dd>Previous man page</dd>
+<dt>g n</dt>
+<dd>Next man page</dd>
+<dt>G</dt>
+<dd>Scroll to bottom</dd>
+<dt>g g</dt>
+<dd>Scroll to top</dd>
+<dt>g h</dt>
+<dd>Goto homepage</dd>
+<dt>g s</dt>
+<dd>Goto search<br>(current page)</dd>
+<dt>/</dt>
+<dd>Focus search box</dd>
+</dl></div></nav>
+<div id="goto">
+    <div class="search">
+         <div class="text"></div>
+         <div class="results"><ul></ul></div>
+   </div>
+</div>
+
+  <div id="breadcrumbs" class="clearfix">
+    <div id="breadcrumbs-inner">
+          <div class="next">
+        <a href="function.array-change-key-case.php">
+          array_change_key_case &raquo;
+        </a>
+      </div>
+              <div class="prev">
+        <a href="ref.array.php">
+          &laquo; Array Functions        </a>
+      </div>
+          <ul>
+            <li><a href="index.php">PHP Manual</a></li>      <li><a href="funcref.php">Function Reference</a></li>      <li><a href="refs.basic.vartype.php">Variable and Type Related Extensions</a></li>      <li><a href="book.array.php">Arrays</a></li>      <li><a href="ref.array.php">Array Functions</a></li>      </ul>
+    </div>
+  </div>
+
+
+
+
+<div id="layout" class="clearfix">
+  <section id="layout-content">
+  <div class="page-tools">
+    <div class="change-language">
+      <form action="/manual/change.php" method="get" id="changelang" name="changelang">
+        <fieldset>
+          <label for="changelang-langs">Change language:</label>
+          <select onchange="var _____WB$wombat$assign$function_____ = function(name) {return (self._wb_wombat &amp;&amp; self._wb_wombat.local_init &amp;&amp; self._wb_wombat.local_init(name)) || self[name]; };
+if (!self.__WB_pmw) { self.__WB_pmw = function(obj) { this.__WB_source = obj; return this; } }
+{
+let window = _____WB$wombat$assign$function_____(&quot;window&quot;);
+let globalThis = _____WB$wombat$assign$function_____(&quot;globalThis&quot;);
+let self = _____WB$wombat$assign$function_____(&quot;self&quot;);
+let document = _____WB$wombat$assign$function_____(&quot;document&quot;);
+let location = _____WB$wombat$assign$function_____(&quot;location&quot;);
+let top = _____WB$wombat$assign$function_____(&quot;top&quot;);
+let parent = _____WB$wombat$assign$function_____(&quot;parent&quot;);
+let frames = _____WB$wombat$assign$function_____(&quot;frames&quot;);
+let opener = _____WB$wombat$assign$function_____(&quot;opener&quot;);
+let arguments;
+
+document.changelang.submit()
+}" name="page" id="changelang-langs">
+            <option value="en/function.array.php" selected="selected">English</option>
+            <option value="de/function.array.php">German</option>
+            <option value="es/function.array.php">Spanish</option>
+            <option value="fr/function.array.php">French</option>
+            <option value="it/function.array.php">Italian</option>
+            <option value="ja/function.array.php">Japanese</option>
+            <option value="pt_BR/function.array.php">Brazilian Portuguese</option>
+            <option value="ru/function.array.php">Russian</option>
+            <option value="tr/function.array.php">Turkish</option>
+            <option value="uk/function.array.php">Ukrainian</option>
+            <option value="zh/function.array.php">Chinese (Simplified)</option>
+            <option value="help-translate.php">Other</option>
+          </select>
+        </fieldset>
+      </form>
+    </div>
+  </div><div id="function.array" class="refentry">
+ <div class="refnamediv">
+  <h1 class="refname">array</h1>
+  <p class="verinfo">(PHP 4, PHP 5, PHP 7, PHP 8)</p><p class="refpurpose"><span class="refname">array</span> &mdash; <span class="dc-title">Create an array</span></p>
+
+ </div>
+ <div class="refsect1 description" id="refsect1-function.array-description">
+  <h3 class="title">Description</h3>
+  <div class="methodsynopsis dc-description">
+   <span class="methodname"><strong>array</strong></span>(<span class="methodparam"><span class="type"><a href="language.types.mixed.php" class="type mixed">mixed</a></span> <code class="parameter">...$values</code></span>): <span class="type"><a href="language.types.array.php" class="type array">array</a></span></div>
+
+  <p class="para rdfs-comment">
+   Creates an array. Read the section on the
+   <a href="language.types.array.php" class="link">array type</a> for more information
+   on what an array is.
+  </p>
+ </div>
+
+ <div class="refsect1 parameters" id="refsect1-function.array-parameters">
+  <h3 class="title">Parameters</h3>
+  <p class="para">
+   <dl>
+    
+     <dt><code class="parameter">values</code></dt>
+     <dd>
+      <p class="para">
+       Syntax &quot;index =&gt; values&quot;, separated by commas, define index
+       and values. index may be of type string or integer. When index is
+       omitted, an integer index is automatically generated, starting
+       at 0. If index is an integer, next generated index will
+       be the biggest integer index + 1. Note that when two identical
+       indices are defined, the last overwrites the first.
+      </p>
+      <p class="para">
+       Having a trailing comma after the last defined array entry, while
+       unusual, is a valid syntax.
+      </p>
+     </dd>
+    
+   </dl>
+  </p>
+ </div>
+
+ <div class="refsect1 returnvalues" id="refsect1-function.array-returnvalues">
+  <h3 class="title">Return Values</h3>
+  <p class="para">
+   Returns an array of the parameters.  The parameters can be given
+   an index with the <code class="literal">=&gt;</code> operator.  Read the section
+   on the <a href="language.types.array.php" class="link">array type</a> for more
+   information on what an array is.
+  </p>
+ </div>
+
+ <div class="refsect1 examples" id="refsect1-function.array-examples">
+  <h3 class="title">Examples</h3>
+  <p class="para">
+   The following example demonstrates how to create a
+   two-dimensional array, how to specify keys for associative
+   arrays, and how to skip-and-continue numeric indices in normal
+   arrays.
+   <div class="example" id="example-5003">
+    <p><strong>Example #1 <span class="function"><strong>array()</strong></span> example</strong></p>
+    <div class="example-contents">
+<div class="phpcode"><code><span style="color: #000000;"><span style="color: #0000BB;">&lt;?php<br />$fruits </span><span style="color: #007700;">= array (<br />    </span><span style="color: #DD0000;">"fruits"  </span><span style="color: #007700;">=&gt; array(</span><span style="color: #DD0000;">"a" </span><span style="color: #007700;">=&gt; </span><span style="color: #DD0000;">"orange"</span><span style="color: #007700;">, </span><span style="color: #DD0000;">"b" </span><span style="color: #007700;">=&gt; </span><span style="color: #DD0000;">"banana"</span><span style="color: #007700;">, </span><span style="color: #DD0000;">"c" </span><span style="color: #007700;">=&gt; </span><span style="color: #DD0000;">"apple"</span><span style="color: #007700;">),<br />    </span><span style="color: #DD0000;">"numbers" </span><span style="color: #007700;">=&gt; array(</span><span style="color: #0000BB;">1</span><span style="color: #007700;">, </span><span style="color: #0000BB;">2</span><span style="color: #007700;">, </span><span style="color: #0000BB;">3</span><span style="color: #007700;">, </span><span style="color: #0000BB;">4</span><span style="color: #007700;">, </span><span style="color: #0000BB;">5</span><span style="color: #007700;">, </span><span style="color: #0000BB;">6</span><span style="color: #007700;">),<br />    </span><span style="color: #DD0000;">"holes"   </span><span style="color: #007700;">=&gt; array(</span><span style="color: #DD0000;">"first"</span><span style="color: #007700;">, </span><span style="color: #0000BB;">5 </span><span style="color: #007700;">=&gt; </span><span style="color: #DD0000;">"second"</span><span style="color: #007700;">, </span><span style="color: #DD0000;">"third"</span><span style="color: #007700;">)<br />);<br /></span><span style="color: #0000BB;">?&gt;</span></span></code></div>
+    </div>
+
+   </div>
+  </p>
+  <p class="para">
+   <div class="example" id="example-5004">
+    <p><strong>Example #2 Automatic index with <span class="function"><strong>array()</strong></span></strong></p>
+    <div class="example-contents">
+<div class="phpcode"><code><span style="color: #000000;"><span style="color: #0000BB;">&lt;?php<br />$array </span><span style="color: #007700;">= array(</span><span style="color: #0000BB;">1</span><span style="color: #007700;">, </span><span style="color: #0000BB;">1</span><span style="color: #007700;">, </span><span style="color: #0000BB;">1</span><span style="color: #007700;">, </span><span style="color: #0000BB;">1</span><span style="color: #007700;">,  </span><span style="color: #0000BB;">1</span><span style="color: #007700;">, </span><span style="color: #0000BB;">8 </span><span style="color: #007700;">=&gt; </span><span style="color: #0000BB;">1</span><span style="color: #007700;">,  </span><span style="color: #0000BB;">4 </span><span style="color: #007700;">=&gt; </span><span style="color: #0000BB;">1</span><span style="color: #007700;">, </span><span style="color: #0000BB;">19</span><span style="color: #007700;">, </span><span style="color: #0000BB;">3 </span><span style="color: #007700;">=&gt; </span><span style="color: #0000BB;">13</span><span style="color: #007700;">);<br /></span><span style="color: #0000BB;">print_r</span><span style="color: #007700;">(</span><span style="color: #0000BB;">$array</span><span style="color: #007700;">);<br /></span><span style="color: #0000BB;">?&gt;</span></span></code></div>
+    </div>
+
+    <div class="example-contents"><p>The above example will output:</p></div>
+    <div class="example-contents screen">
+<div class="examplescode"><pre class="examplescode">Array
+(
+    [0] =&gt; 1
+    [1] =&gt; 1
+    [2] =&gt; 1
+    [3] =&gt; 13
+    [4] =&gt; 1
+    [8] =&gt; 1
+    [9] =&gt; 19
+)</pre>
+</div>
+    </div>
+   </div>
+  </p>
+  <p class="para">
+   Note that index &#039;3&#039; is defined twice, and keep its final value of 13.
+   Index 4 is defined after index 8, and next generated index (value 19)
+   is 9, since biggest index was 8.
+  </p>
+  <p class="para">
+   This example creates a 1-based array.
+   <div class="example" id="example-5005">
+    <p><strong>Example #3 1-based index with <span class="function"><strong>array()</strong></span></strong></p>
+    <div class="example-contents">
+<div class="phpcode"><code><span style="color: #000000;"><span style="color: #0000BB;">&lt;?php<br />$firstquarter </span><span style="color: #007700;">= array(</span><span style="color: #0000BB;">1 </span><span style="color: #007700;">=&gt; </span><span style="color: #DD0000;">'January'</span><span style="color: #007700;">, </span><span style="color: #DD0000;">'February'</span><span style="color: #007700;">, </span><span style="color: #DD0000;">'March'</span><span style="color: #007700;">);<br /></span><span style="color: #0000BB;">print_r</span><span style="color: #007700;">(</span><span style="color: #0000BB;">$firstquarter</span><span style="color: #007700;">);<br /></span><span style="color: #0000BB;">?&gt;</span></span></code></div>
+    </div>
+
+    <div class="example-contents"><p>The above example will output:</p></div>
+    <div class="example-contents screen">
+<div class="examplescode"><pre class="examplescode">Array
+(
+    [1] =&gt; January
+    [2] =&gt; February
+    [3] =&gt; March
+)</pre>
+</div>
+    </div>
+   </div>
+  </p>
+  <p class="para">
+   As in Perl, you can access a value from the array inside double quotes.
+   However, with PHP you&#039;ll need to enclose your array between curly braces.
+   <div class="example" id="example-5006">
+    <p><strong>Example #4 Accessing an array inside double quotes</strong></p>
+    <div class="example-contents">
+<div class="phpcode"><code><span style="color: #000000;"><span style="color: #0000BB;">&lt;?php<br /><br />$foo </span><span style="color: #007700;">= array(</span><span style="color: #DD0000;">'bar' </span><span style="color: #007700;">=&gt; </span><span style="color: #DD0000;">'baz'</span><span style="color: #007700;">);<br />echo </span><span style="color: #DD0000;">"Hello </span><span style="color: #007700;">{</span><span style="color: #0000BB;">$foo</span><span style="color: #007700;">[</span><span style="color: #DD0000;">'bar'</span><span style="color: #007700;">]}</span><span style="color: #DD0000;">!"</span><span style="color: #007700;">; </span><span style="color: #FF8000;">// Hello baz!<br /><br /></span><span style="color: #0000BB;">?&gt;</span></span></code></div>
+    </div>
+
+   </div>
+  </p>
+ </div>
+
+ <div class="refsect1 notes" id="refsect1-function.array-notes">
+  <h3 class="title">Notes</h3>
+  <p class="para">
+   <blockquote class="note"><p><strong class="note">Note</strong>: 
+    <p class="para">
+     <span class="function"><strong>array()</strong></span> is a language construct used to
+     represent literal arrays, and not a regular function.
+    </p>
+   </p></blockquote>
+  </p>
+ </div>
+
+ <div class="refsect1 seealso" id="refsect1-function.array-seealso">
+  <h3 class="title">See Also</h3>
+  <p class="para">
+   <ul class="simplelist">
+    <li><span class="function"><a href="function.array-pad.php" class="function" rel="rdfs-seeAlso">array_pad()</a> - Pad array to the specified length with a value</span></li>
+    <li><span class="function"><a href="function.list.php" class="function" rel="rdfs-seeAlso">list()</a> - Assign variables as if they were an array</span></li>
+    <li><span class="function"><a href="function.count.php" class="function" rel="rdfs-seeAlso">count()</a> - Counts all elements in an array or in a Countable object</span></li>
+    <li><span class="function"><a href="function.range.php" class="function" rel="rdfs-seeAlso">range()</a> - Create an array containing a range of elements</span></li>
+    <li><a href="control-structures.foreach.php" class="link">foreach</a></li>
+    <li>The <a href="language.types.array.php" class="link">array</a> type</li>
+   </ul>
+  </p>
+ </div>
+
+</div>    <div class="contribute">
+      <h3 class="title">Improve This Page</h3>
+      <div>
+         
+      </div>
+      <div class="edit-bug">
+        <a href="https://github.com/php/doc-base/blob/master/README.md" title="This will take you to our contribution guidelines on GitHub." target="_blank" rel="noopener noreferrer">Learn How To Improve This Page</a>
+        •
+        <a href="https://github.com/php/doc-en/blob/master/reference/array/functions/array.xml">Submit a Pull Request</a>
+        •
+        <a href="https://github.com/php/doc-en/issues/new?body=From%20manual%20page:%20https:%2F%2Fphp.net%2Ffunction.array%0A%0A---">Report a Bug</a>
+      </div>
+    </div><section id="usernotes">
+ <div class="head">
+  <span class="action"><a href="https://www.php.net/manual/add-note.php?sect=function.array&amp;redirect=https://www.php.net/manual/en/function.array.php">＋<small>add a note</small></a></span>
+  <h3 class="title">User Contributed Notes <span class="count">38 notes</span></h3>
+ </div><div id="allnotes">
+  <div class="note" id="115181">  <div class="votes">
+    <div id="Vu115181">
+    <a href="https://www.php.net/manual/vote-note.php?id=115181&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd115181">
+    <a href="https://www.php.net/manual/vote-note.php?id=115181&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V115181" title="64% like this...">
+    116
+    </div>
+  </div>
+  <a href="#115181" class="name">
+  <strong class="user"><em>ole dot aanensen at gmail dot com</em></strong></a><a class="genanchor" href="#115181"> &para;</a><div class="date" title="2014-06-10 08:13"><strong>10 years ago</strong></div>
+  <div class="text" id="Hcom115181">
+<div class="phpcode"><code><span class="html">As of PHP 5.4.x you can now use 'short syntax arrays' which eliminates the need of this function.<br /><br />Example #1 'short syntax array'<br /><span class="default">&lt;?php<br />    $a </span><span class="keyword">= [</span><span class="default">1</span><span class="keyword">, </span><span class="default">2</span><span class="keyword">, </span><span class="default">3</span><span class="keyword">, </span><span class="default">4</span><span class="keyword">];<br />    </span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">);<br /></span><span class="default">?&gt;<br /></span><br />The above example will output:<br />Array<br />(<br />    [0] =&gt; 1<br />    [1] =&gt; 2<br />    [2] =&gt; 3<br />    [3] =&gt; 4<br />)<br /><br />Example #2 'short syntax associative array'<br /><span class="default">&lt;?php<br />    $a </span><span class="keyword">= [</span><span class="string">'one' </span><span class="keyword">=&gt; </span><span class="default">1</span><span class="keyword">, </span><span class="string">'two' </span><span class="keyword">=&gt; </span><span class="default">2</span><span class="keyword">, </span><span class="string">'three' </span><span class="keyword">=&gt; </span><span class="default">3</span><span class="keyword">, </span><span class="string">'four' </span><span class="keyword">=&gt; </span><span class="default">4</span><span class="keyword">];<br />    </span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">);<br /></span><span class="default">?&gt;<br /></span><br />The above example will output:<br />Array<br />(<br />    [one] =&gt; 1<br />    [two] =&gt; 2<br />    [three] =&gt; 3<br />    [four] =&gt; 4<br />)</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="90552">  <div class="votes">
+    <div id="Vu90552">
+    <a href="https://www.php.net/manual/vote-note.php?id=90552&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd90552">
+    <a href="https://www.php.net/manual/vote-note.php?id=90552&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V90552" title="52% like this...">
+    2
+    </div>
+  </div>
+  <a href="#90552" class="name">
+  <strong class="user"><em>Marcel G</em></strong></a><a class="genanchor" href="#90552"> &para;</a><div class="date" title="2009-04-27 03:49"><strong>15 years ago</strong></div>
+  <div class="text" id="Hcom90552">
+<div class="phpcode"><code><span class="html">I encountered the following but didn't see it documented/reported anywhere so I'll just mentioned it here.<br /><br />As written in the manual:<br />"When index is omitted, an integer index is automatically generated, starting at 0. If index is an integer, next generated index will be the biggest integer index + 1".<br /><br />This generated index has always the largest integer used as a key so far. So adding $a[5] = 'foo'; after an $a[10] = 'bar'; will not force the next generated index to be 6 but to be 11 as 10 was the highest index encountered until here.<br /><br />Anyway, the following can happen:<br /><span class="default">&lt;?php<br />$max_int </span><span class="keyword">= </span><span class="default">2147483647</span><span class="keyword">; </span><span class="comment">// Max value for integer on a 32-bit system<br /></span><span class="default">$arr </span><span class="keyword">= array();<br /><br /></span><span class="default">$arr</span><span class="keyword">[</span><span class="default">1</span><span class="keyword">] = </span><span class="string">'foo'</span><span class="keyword">; </span><span class="comment">// New generated index will be 2<br /></span><span class="default">$arr</span><span class="keyword">[ </span><span class="default">$max_int </span><span class="keyword">] = </span><span class="string">'bar'</span><span class="keyword">; </span><span class="comment">// Caution: Next generated index will be -2147483648 due to the integer overflow!<br /></span><span class="default">$arr</span><span class="keyword">[</span><span class="default">0</span><span class="keyword">] = </span><span class="string">'bar'</span><span class="keyword">; </span><span class="comment">// The highest value should be 2147483648 but due to the i-overflow it is -2147483648 so current index 0 is larger. The new generated index therefore is 1!<br /></span><span class="default">$arr</span><span class="keyword">[]  = </span><span class="string">'failure'</span><span class="keyword">; </span><span class="comment">// Warning: Cannot add element to the array as the next element is already occupied.<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="79235">  <div class="votes">
+    <div id="Vu79235">
+    <a href="https://www.php.net/manual/vote-note.php?id=79235&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd79235">
+    <a href="https://www.php.net/manual/vote-note.php?id=79235&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V79235" title="50% like this...">
+    1
+    </div>
+  </div>
+  <a href="#79235" class="name">
+  <strong class="user"><em>jon hohle</em></strong></a><a class="genanchor" href="#79235"> &para;</a><div class="date" title="2007-11-16 05:12"><strong>16 years ago</strong></div>
+  <div class="text" id="Hcom79235">
+<div class="phpcode"><code><span class="html">Here are shorter versions of sam barrow's functions. From a PHP perspective these are O(1) (without getting into what's going on in the interpreter), instead of O(n).<br /><br /><span class="default">&lt;?php<br /></span><span class="keyword">function </span><span class="default">randomKey</span><span class="keyword">(array </span><span class="default">$array</span><span class="keyword">)<br />{<br />    return </span><span class="default">randomElement</span><span class="keyword">(</span><span class="default">array_keys</span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">));<br />}<br /><br />function </span><span class="default">randomElement</span><span class="keyword">(array </span><span class="default">$array</span><span class="keyword">)<br />{<br />    if (</span><span class="default">count</span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">) === </span><span class="default">0</span><span class="keyword">)<br />    {<br />        </span><span class="default">trigger_error</span><span class="keyword">(</span><span class="string">'Array is empty.'</span><span class="keyword">,  </span><span class="default">E_USER_WARNING</span><span class="keyword">);<br />        return </span><span class="default">null</span><span class="keyword">;<br />    }<br /><br />    </span><span class="default">$rand </span><span class="keyword">= </span><span class="default">mt_rand</span><span class="keyword">(</span><span class="default">0</span><span class="keyword">, </span><span class="default">count</span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">) - </span><span class="default">1</span><span class="keyword">);<br />    </span><span class="default">$array_keys </span><span class="keyword">= </span><span class="default">array_keys</span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">);<br />    <br />    return </span><span class="default">$array</span><span class="keyword">[</span><span class="default">$array_keys</span><span class="keyword">[</span><span class="default">$rand</span><span class="keyword">]];<br />}<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="67028">  <div class="votes">
+    <div id="Vu67028">
+    <a href="https://www.php.net/manual/vote-note.php?id=67028&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd67028">
+    <a href="https://www.php.net/manual/vote-note.php?id=67028&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V67028" title="50% like this...">
+    1
+    </div>
+  </div>
+  <a href="#67028" class="name">
+  <strong class="user"><em>jupiter at nospam dot com</em></strong></a><a class="genanchor" href="#67028"> &para;</a><div class="date" title="2006-06-02 03:33"><strong>18 years ago</strong></div>
+  <div class="text" id="Hcom67028">
+<div class="phpcode"><code><span class="html"><span class="default">&lt;?php<br /><br /></span><span class="comment">// changes any combination of multiarray elements and subarrays<br />// into a consistent 2nd level multiarray, tries to preserves keys<br /></span><span class="keyword">function </span><span class="default">changeMultiarrayStructure</span><span class="keyword">(</span><span class="default">$multiarray</span><span class="keyword">, </span><span class="default">$asc </span><span class="keyword">= </span><span class="default">1</span><span class="keyword">) {<br />  if (</span><span class="default">$asc </span><span class="keyword">== </span><span class="default">1</span><span class="keyword">) {  </span><span class="comment">// use first subarrays for new keys of arrays<br />    </span><span class="default">$multiarraykeys </span><span class="keyword">= </span><span class="default">array_reverse</span><span class="keyword">(</span><span class="default">$multiarray</span><span class="keyword">, </span><span class="default">true</span><span class="keyword">);<br />  } else {  </span><span class="comment">// use the last array keys<br />    </span><span class="default">$multiarraykeys </span><span class="keyword">= </span><span class="default">$multiarray</span><span class="keyword">;  </span><span class="comment">// use last subarray keys<br />  </span><span class="keyword">}  </span><span class="comment">// end array reordering<br />  </span><span class="default">$newarraykeys </span><span class="keyword">= array();  </span><span class="comment">// establish array<br />  </span><span class="keyword">foreach (</span><span class="default">$multiarraykeys </span><span class="keyword">as </span><span class="default">$arrayvalue</span><span class="keyword">) {  </span><span class="comment">// build new array keys<br />    </span><span class="keyword">if (</span><span class="default">is_array</span><span class="keyword">(</span><span class="default">$arrayvalue</span><span class="keyword">)) {  </span><span class="comment">// is subarray an array<br />      </span><span class="default">$newarraykeys </span><span class="keyword">= </span><span class="default">array_keys</span><span class="keyword">(</span><span class="default">$arrayvalue</span><span class="keyword">) + </span><span class="default">$newarraykeys</span><span class="keyword">;<br />    }  </span><span class="comment">// if count(prevsubarray)&gt;count(currentarray), extras survive <br />  </span><span class="keyword">}  </span><span class="comment">// end key building loop<br />  </span><span class="keyword">foreach (</span><span class="default">$multiarray </span><span class="keyword">as </span><span class="default">$newsubarraykey </span><span class="keyword">=&gt; </span><span class="default">$arrayvalue</span><span class="keyword">) {<br />    if (</span><span class="default">is_array</span><span class="keyword">(</span><span class="default">$arrayvalue</span><span class="keyword">)) {  </span><span class="comment">// multiarray element is an array<br />      </span><span class="default">$i </span><span class="keyword">= </span><span class="default">0</span><span class="keyword">;  </span><span class="comment">// start counter for subarray key<br />      </span><span class="keyword">foreach (</span><span class="default">$arrayvalue </span><span class="keyword">as </span><span class="default">$subarrayvalue</span><span class="keyword">) {  </span><span class="comment">// access subarray<br />        </span><span class="default">$newmultiarray</span><span class="keyword">[</span><span class="default">$newarraykeys</span><span class="keyword">[</span><span class="default">$i</span><span class="keyword">]][</span><span class="default">$newsubarraykey</span><span class="keyword">] = </span><span class="default">$subarrayvalue</span><span class="keyword">;<br />        </span><span class="default">$i</span><span class="keyword">++;  </span><span class="comment">// increase counter<br />      </span><span class="keyword">}  </span><span class="comment">// end subarray loop<br />    </span><span class="keyword">} else {  </span><span class="comment">// multiarray element is a value<br />      </span><span class="keyword">foreach (</span><span class="default">$newarraykeys </span><span class="keyword">as </span><span class="default">$newarraykey</span><span class="keyword">) {  </span><span class="comment">// new subarray keys<br />        </span><span class="default">$newmultiarray</span><span class="keyword">[</span><span class="default">$newarraykey</span><span class="keyword">][</span><span class="default">$newsubarraykey</span><span class="keyword">] = </span><span class="default">$arrayvalue</span><span class="keyword">;<br />      }  </span><span class="comment">// end loop for array variables<br />    </span><span class="keyword">}  </span><span class="comment">// end conditional<br />  </span><span class="keyword">}  </span><span class="comment">// end new multiarray building loop<br />  </span><span class="keyword">return </span><span class="default">$newmultiarray</span><span class="keyword">;<br />}<br /><br /></span><span class="comment">// will change <br /></span><span class="default">$old </span><span class="keyword">= array(</span><span class="string">'a'</span><span class="keyword">=&gt;</span><span class="default">1</span><span class="keyword">,</span><span class="string">'b'</span><span class="keyword">=&gt;array(</span><span class="string">'e'</span><span class="keyword">=&gt;</span><span class="default">2</span><span class="keyword">,</span><span class="string">'f'</span><span class="keyword">=&gt;</span><span class="default">3</span><span class="keyword">),</span><span class="string">'c'</span><span class="keyword">=&gt;array(</span><span class="string">'g'</span><span class="keyword">=&gt;</span><span class="default">4</span><span class="keyword">),</span><span class="string">'d'</span><span class="keyword">=&gt;</span><span class="default">5</span><span class="keyword">);<br /></span><span class="comment">// to <br /></span><span class="default">$new </span><span class="keyword">= array(</span><span class="string">'e'</span><span class="keyword">=&gt;array(</span><span class="string">'a'</span><span class="keyword">=&gt;</span><span class="default">1</span><span class="keyword">,</span><span class="string">'b'</span><span class="keyword">=&gt;</span><span class="default">2</span><span class="keyword">,</span><span class="string">'c'</span><span class="keyword">=&gt;</span><span class="default">4</span><span class="keyword">,</span><span class="string">'d'</span><span class="keyword">=&gt;</span><span class="default">5</span><span class="keyword">),<br />  </span><span class="string">'f'</span><span class="keyword">=&gt;array(</span><span class="string">'a'</span><span class="keyword">=&gt;</span><span class="default">1</span><span class="keyword">,</span><span class="string">'b'</span><span class="keyword">=&gt;</span><span class="default">3</span><span class="keyword">,</span><span class="string">'d'</span><span class="keyword">=&gt;</span><span class="default">5</span><span class="keyword">));<br /><br /></span><span class="comment">// note: if $asc parameter isn't default, last subarray keys used <br /><br /></span><span class="default">?&gt;<br /></span><br />The new key/value assignment pattern is clearer with bigger arrays.<br />I use this to manipulate input/output data from my db. Enjoy.</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="84278">  <div class="votes">
+    <div id="Vu84278">
+    <a href="https://www.php.net/manual/vote-note.php?id=84278&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd84278">
+    <a href="https://www.php.net/manual/vote-note.php?id=84278&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V84278" title="50% like this...">
+    0
+    </div>
+  </div>
+  <a href="#84278" class="name">
+  <strong class="user"><em>jonberglund at gmail dot com</em></strong></a><a class="genanchor" href="#84278"> &para;</a><div class="date" title="2008-07-07 09:25"><strong>16 years ago</strong></div>
+  <div class="text" id="Hcom84278">
+<div class="phpcode"><code><span class="html">The following function (similar to one above) will render an array as a series of HTML select options (i.e. "&lt;option&gt;...&lt;/option&gt;"). The problem with the one before is that there was no way to handle &lt;optgroup&gt;, so this function solves that issue.<br /><br />function arrayToSelect($option, $selected = '', $optgroup = NULL)<br />{<br />    $returnStatement = '';<br /><br />    if ($selected == '') {<br />        $returnStatement .= '&lt;option value="" selected="selected"&gt;Select one...&lt;/option&gt;';<br />    }<br /><br />    if (isset($optgroup)) {<br />        foreach ($optgroup as $optgroupKey =&gt; $optgroupValue) {<br />            $returnStatement .= '&lt;optgroup label="' . $optgroupValue . '"&gt;';<br /><br />            foreach ($option[$optgroupKey] as $optionKey =&gt; $optionValue) {<br />                if ($optionKey == $selected) {<br />                    $returnStatement .= '&lt;option selected="selected" value="' . $optionKey . '"&gt;' . $optionValue . '&lt;/option&gt;';<br />                } else {<br />                    $returnStatement .= '&lt;option value="' . $optionKey . '"&gt;' . $optionValue . '&lt;/option&gt;';<br />                }<br />            }<br /><br />            $returnStatement .= '&lt;/optgroup&gt;';<br />        }<br />    } else {<br />        foreach ($option as $key =&gt; $value) {<br />            if ($key == $selected) {<br />                $returnStatement .= '&lt;option selected="selected" value="' . $key . '"&gt;' . $value . '&lt;/option&gt;';<br />            } else {<br />                $returnStatement .= '&lt;option value="' . $key . '"&gt;' . $value . '&lt;/option&gt;';<br />            }<br />        }<br />    }<br /><br />    return $returnStatement;<br />}<br /><br /> So, for example, I needed to render a list of states/provinces for various countries in a select field, and I wanted to use each country name as an &lt;optgroup&gt; label. So, with this function, if only a single array is passed to the function (i.e. "arrayToSelect($stateList)") then it will simply spit out a bunch of "&lt;option&gt;" elements. On the other hand, if two arrays are passed to it, the second array becomes a "key" for translating the first array.<br /><br />Here's a further example:<br /><br />$countryList = array(<br />    'CA'        =&gt; 'Canada',<br />    'US'        =&gt; 'United States');<br /><br />$stateList['CA'] = array(<br />    'AB'        =&gt; 'Alberta',<br />    'BC'        =&gt; 'British Columbia',<br />    'AB'        =&gt; 'Alberta',<br />    'BC'        =&gt; 'British Columbia',<br />    'MB'        =&gt; 'Manitoba',<br />    'NB'        =&gt; 'New Brunswick',<br />    'NL'        =&gt; 'Newfoundland/Labrador',<br />    'NS'        =&gt; 'Nova Scotia',<br />    'NT'        =&gt; 'Northwest Territories',<br />    'NU'        =&gt; 'Nunavut',<br />    'ON'        =&gt; 'Ontario',<br />    'PE'        =&gt; 'Prince Edward Island',<br />    'QC'        =&gt; 'Quebec',<br />    'SK'        =&gt; 'Saskatchewan',<br />    'YT'        =&gt; 'Yukon');<br /><br />$stateList['US'] = array(<br />    'AL'        =&gt; 'Alabama',<br />    'AK'        =&gt; 'Alaska',<br />    'AZ'        =&gt; 'Arizona',<br />    'AR'        =&gt; 'Arkansas',<br />    'CA'        =&gt; 'California',<br />    'CO'        =&gt; 'Colorado',<br />    'CT'        =&gt; 'Connecticut',<br />    'DE'        =&gt; 'Delaware',<br />    'DC'        =&gt; 'District of Columbia',<br />    'FL'        =&gt; 'Florida',<br />    'GA'        =&gt; 'Georgia',<br />    'HI'        =&gt; 'Hawaii',<br />    'ID'        =&gt; 'Idaho',<br />    'IL'        =&gt; 'Illinois',<br />    'IN'        =&gt; 'Indiana',<br />    'IA'        =&gt; 'Iowa',<br />    'KS'        =&gt; 'Kansas',<br />    'KY'        =&gt; 'Kentucky',<br />    'LA'        =&gt; 'Louisiana',<br />    'ME'        =&gt; 'Maine',<br />    'MD'        =&gt; 'Maryland',<br />    'MA'        =&gt; 'Massachusetts',<br />    'MI'        =&gt; 'Michigan',<br />    'MN'        =&gt; 'Minnesota',<br />    'MS'        =&gt; 'Mississippi',<br />    'MO'        =&gt; 'Missouri',<br />    'MT'        =&gt; 'Montana',<br />    'NE'        =&gt; 'Nebraska',<br />    'NV'        =&gt; 'Nevada',<br />    'NH'        =&gt; 'New Hampshire',<br />    'NJ'        =&gt; 'New Jersey',<br />    'NM'        =&gt; 'New Mexico',<br />    'NY'        =&gt; 'New York',<br />    'NC'        =&gt; 'North Carolina',<br />    'ND'        =&gt; 'North Dakota',<br />    'OH'        =&gt; 'Ohio',<br />    'OK'        =&gt; 'Oklahoma',<br />    'OR'        =&gt; 'Oregon',<br />    'PA'        =&gt; 'Pennsylvania',<br />    'RI'        =&gt; 'Rhode Island',<br />    'SC'        =&gt; 'South Carolina',<br />    'SD'        =&gt; 'South Dakota',<br />    'TN'        =&gt; 'Tennessee',<br />    'TX'        =&gt; 'Texas',<br />    'UT'        =&gt; 'Utah',<br />    'VT'        =&gt; 'Vermont',<br />    'VA'        =&gt; 'Virginia',<br />    'WA'        =&gt; 'Washington',<br />    'WV'        =&gt; 'West Virginia',<br />    'WI'        =&gt; 'Wisconsin',<br />    'WY'        =&gt; 'Wyoming');<br /><br />...<br /><br />&lt;select name="state" id="state"&gt;<span class="default">&lt;?php </span><span class="keyword">echo </span><span class="default">arrayToSelect</span><span class="keyword">(</span><span class="default">$stateList</span><span class="keyword">,</span><span class="string">''</span><span class="keyword">,</span><span class="default">$countryList</span><span class="keyword">) </span><span class="default">?&gt;</span>&lt;/select&gt;<br />&lt;select name="country" id="country"&gt;<span class="default">&lt;?php </span><span class="keyword">echo </span><span class="default">arrayToSelect</span><span class="keyword">(</span><span class="default">$countryList</span><span class="keyword">,</span><span class="string">'US'</span><span class="keyword">) </span><span class="default">?&gt;</span>&lt;/select&gt;</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="78829">  <div class="votes">
+    <div id="Vu78829">
+    <a href="https://www.php.net/manual/vote-note.php?id=78829&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd78829">
+    <a href="https://www.php.net/manual/vote-note.php?id=78829&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V78829" title="49% like this...">
+    -1
+    </div>
+  </div>
+  <a href="#78829" class="name">
+  <strong class="user"><em>Mike Mackintosh</em></strong></a><a class="genanchor" href="#78829"> &para;</a><div class="date" title="2007-10-29 09:38"><strong>16 years ago</strong></div>
+  <div class="text" id="Hcom78829">
+<div class="phpcode"><code><span class="html">If you need to add an object as an array key, for example an object from Simple XML Parser, you can use the following.<br /><br />File.XML<br />&lt;?xml version="1.0" encoding="UTF-8"?&gt;<br />&lt;Settings type="General"&gt;<br />  &lt;Setting name="SettingName"&gt;This This This&lt;/Setting&gt;<br />&lt;/Settings&gt;<br /><br />The script:<br /><span class="default">&lt;?php<br />$raw </span><span class="keyword">= </span><span class="default">$xml </span><span class="keyword">=  new </span><span class="default">SimpleXMLElement</span><span class="keyword">(</span><span class="string">'File.XML'</span><span class="keyword">);<br />foreach(</span><span class="default">$raw</span><span class="keyword">-&gt;</span><span class="default">Setting </span><span class="keyword">as </span><span class="default">$A </span><span class="keyword">=&gt; </span><span class="default">$B</span><span class="keyword">)<br />{        <br />    </span><span class="comment">// Set Array From XML<br />    </span><span class="default">$Setting</span><span class="keyword">[(string) </span><span class="default">$B</span><span class="keyword">[</span><span class="string">'name'</span><span class="keyword">]] = (string)  </span><span class="default">$B</span><span class="keyword">[</span><span class="default">0</span><span class="keyword">];<br />}<br /></span><span class="default">?&gt;<br /></span>By telling the key to read the object as a string, it will let you set it.<br /><br />Hope this helps someone out!</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="52138">  <div class="votes">
+    <div id="Vu52138">
+    <a href="https://www.php.net/manual/vote-note.php?id=52138&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd52138">
+    <a href="https://www.php.net/manual/vote-note.php?id=52138&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V52138" title="48% like this...">
+    -4
+    </div>
+  </div>
+  <a href="#52138" class="name">
+  <strong class="user"><em>brian at blueeye dot us</em></strong></a><a class="genanchor" href="#52138"> &para;</a><div class="date" title="2005-04-21 05:34"><strong>19 years ago</strong></div>
+  <div class="text" id="Hcom52138">
+<div class="phpcode"><code><span class="html">If you need, for some reason, to create variable Multi-Dimensional Arrays, here's a quick function that will allow you to have any number of sub elements without knowing how many elements there will be ahead of time. Note that this will overwrite an existing array value of the same path.<br /><br /><span class="default">&lt;?php<br /></span><span class="comment">// set_element(array path, mixed value)<br /></span><span class="keyword">function </span><span class="default">set_element</span><span class="keyword">(&amp;</span><span class="default">$path</span><span class="keyword">, </span><span class="default">$data</span><span class="keyword">) {<br />    return (</span><span class="default">$key </span><span class="keyword">= </span><span class="default">array_pop</span><span class="keyword">(</span><span class="default">$path</span><span class="keyword">)) ? </span><span class="default">set_element</span><span class="keyword">(</span><span class="default">$path</span><span class="keyword">, array(</span><span class="default">$key</span><span class="keyword">=&gt;</span><span class="default">$data</span><span class="keyword">)) : </span><span class="default">$data</span><span class="keyword">;<br />}<br /></span><span class="default">?&gt;<br /></span><br />For example:<br /><br /><span class="default">&lt;?php<br /></span><span class="keyword">echo </span><span class="string">"&lt;pre&gt;"</span><span class="keyword">;<br /></span><span class="default">$path </span><span class="keyword">= array(</span><span class="string">'base'</span><span class="keyword">, </span><span class="string">'category'</span><span class="keyword">, </span><span class="string">'subcategory'</span><span class="keyword">, </span><span class="string">'item'</span><span class="keyword">);<br /></span><span class="default">$array </span><span class="keyword">= </span><span class="default">set_element</span><span class="keyword">(</span><span class="default">$path</span><span class="keyword">, </span><span class="string">'item_value'</span><span class="keyword">);<br /></span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">);<br />echo </span><span class="string">"&lt;/pre&gt;"</span><span class="keyword">;<br /></span><span class="default">?&gt;<br /></span><br />Will display:<br />Array<br />(<br />    [base] =&gt; Array<br />        (<br />            [category] =&gt; Array<br />                (<br />                    [subcategory] =&gt; Array<br />                        (<br />                            [item] =&gt; item_value<br />                        )<br />                )<br />        )<br />)</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="102281">  <div class="votes">
+    <div id="Vu102281">
+    <a href="https://www.php.net/manual/vote-note.php?id=102281&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd102281">
+    <a href="https://www.php.net/manual/vote-note.php?id=102281&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V102281" title="47% like this...">
+    -4
+    </div>
+  </div>
+  <a href="#102281" class="name">
+  <strong class="user"><em>r0h4rd at gmail dot com</em></strong></a><a class="genanchor" href="#102281"> &para;</a><div class="date" title="2011-02-06 02:59"><strong>13 years ago</strong></div>
+  <div class="text" id="Hcom102281">
+<div class="phpcode"><code><span class="html">"Quick and dirty" class to get an offset of multidimensional array by given path (sorry, that without comments).<br /><br /><span class="default">&lt;?php<br /><br />    </span><span class="keyword">class </span><span class="default">ArrayAsPathException </span><span class="keyword">extends </span><span class="default">Exception </span><span class="keyword">{} <br /><br />    class </span><span class="default">ArrayAsPath </span><span class="keyword">{<br />        protected<br />            </span><span class="default">$data </span><span class="keyword">= array(),<br />            </span><span class="default">$separator </span><span class="keyword">= </span><span class="string">'.'</span><span class="keyword">;<br /><br />        public function </span><span class="default">__construct </span><span class="keyword">(array </span><span class="default">$data </span><span class="keyword">= array()) {<br />            </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">data </span><span class="keyword">= </span><span class="default">$data</span><span class="keyword">;<br />        }<br /><br />        public function </span><span class="default">set </span><span class="keyword">(</span><span class="default">$value</span><span class="keyword">, </span><span class="default">$path </span><span class="keyword">= </span><span class="default">null</span><span class="keyword">) {<br />            if (!isset(</span><span class="default">$path</span><span class="keyword">)) {<br />                </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">data </span><span class="keyword">= </span><span class="default">$value</span><span class="keyword">;<br />            }<br /><br />            </span><span class="default">$separator </span><span class="keyword">= </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">separator</span><span class="keyword">;<br />            </span><span class="default">$pathtoken </span><span class="keyword">= </span><span class="default">strtok</span><span class="keyword">(</span><span class="default">$path</span><span class="keyword">, </span><span class="default">$separator</span><span class="keyword">);<br /><br />            </span><span class="default">$code </span><span class="keyword">= </span><span class="string">''</span><span class="keyword">;<br />            </span><span class="default">$pices </span><span class="keyword">= </span><span class="string">'[\''</span><span class="keyword">.</span><span class="default">$pathtoken</span><span class="keyword">.</span><span class="string">'\']'</span><span class="keyword">;<br />            while (</span><span class="default">$pathtoken </span><span class="keyword">!== </span><span class="default">false</span><span class="keyword">) {<br />                if ((</span><span class="default">$pathtoken </span><span class="keyword">= </span><span class="default">strtok</span><span class="keyword">(</span><span class="default">$separator</span><span class="keyword">)) !== </span><span class="default">false</span><span class="keyword">) {<br />                    </span><span class="default">$code </span><span class="keyword">.= </span><span class="string">'if (!isset($this-&gt;data'</span><span class="keyword">.</span><span class="default">$pices</span><span class="keyword">.</span><span class="string">')) $this-&gt;data'</span><span class="keyword">.</span><span class="default">$pices</span><span class="keyword">.</span><span class="string">' = array(); '</span><span class="keyword">;<br />                    </span><span class="default">$pices </span><span class="keyword">.= </span><span class="string">'[\''</span><span class="keyword">.</span><span class="default">$pathtoken</span><span class="keyword">.</span><span class="string">'\']'</span><span class="keyword">;<br />                } else {<br />                    </span><span class="default">$code </span><span class="keyword">.= </span><span class="string">'return $this-&gt;data'</span><span class="keyword">.</span><span class="default">$pices</span><span class="keyword">.</span><span class="string">' = $value;'</span><span class="keyword">;<br />                }<br />            }<br /><br />            return eval(</span><span class="default">$code</span><span class="keyword">);<br />        }<br /><br />        public function </span><span class="default">get </span><span class="keyword">(</span><span class="default">$path </span><span class="keyword">= </span><span class="string">''</span><span class="keyword">, </span><span class="default">$default </span><span class="keyword">= </span><span class="default">null</span><span class="keyword">) {<br />            </span><span class="default">$result </span><span class="keyword">= </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">data</span><span class="keyword">;<br />            </span><span class="default">$separator </span><span class="keyword">= </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">separator</span><span class="keyword">;<br />            </span><span class="default">$pathtoken </span><span class="keyword">= </span><span class="default">strtok</span><span class="keyword">(</span><span class="default">$path</span><span class="keyword">, </span><span class="default">$separator</span><span class="keyword">);<br /><br />            while (</span><span class="default">$pathtoken </span><span class="keyword">!== </span><span class="default">false</span><span class="keyword">) {<br />                if (!isset(</span><span class="default">$result</span><span class="keyword">[</span><span class="default">$pathtoken</span><span class="keyword">]) || </span><span class="default">is_string</span><span class="keyword">(</span><span class="default">$result</span><span class="keyword">)) {<br />                    if (isset(</span><span class="default">$default</span><span class="keyword">)) {<br />                        return </span><span class="default">$default</span><span class="keyword">;<br />                    }<br /><br />                    throw new </span><span class="default">ArrayAsPathException </span><span class="keyword">(</span><span class="string">'Can\'t find "'</span><span class="keyword">.</span><span class="default">$pathtoken</span><span class="keyword">.</span><span class="string">'" in "'</span><span class="keyword">.</span><span class="default">$path</span><span class="keyword">.</span><span class="string">'"'</span><span class="keyword">);<br />                }<br /><br />                </span><span class="default">$result </span><span class="keyword">= </span><span class="default">$result</span><span class="keyword">[</span><span class="default">$pathtoken</span><span class="keyword">];<br />                </span><span class="default">$pathtoken </span><span class="keyword">= </span><span class="default">strtok</span><span class="keyword">(</span><span class="default">$separator</span><span class="keyword">);<br />            }<br /><br />            return </span><span class="default">$result </span><span class="keyword">? </span><span class="default">$result </span><span class="keyword">: </span><span class="default">$default</span><span class="keyword">;<br />        }<br /><br />        public function </span><span class="default">has </span><span class="keyword">(</span><span class="default">$path</span><span class="keyword">) {<br />            </span><span class="default">$result </span><span class="keyword">= </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">data</span><span class="keyword">;<br />            </span><span class="default">$separator </span><span class="keyword">= </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">separator</span><span class="keyword">;<br />            </span><span class="default">$pathtoken </span><span class="keyword">= </span><span class="default">strtok</span><span class="keyword">(</span><span class="default">$path</span><span class="keyword">, </span><span class="default">$separator</span><span class="keyword">);<br /><br />            while (</span><span class="default">$pathtoken </span><span class="keyword">!== </span><span class="default">false</span><span class="keyword">) {<br />                if (!isset(</span><span class="default">$result</span><span class="keyword">[</span><span class="default">$pathtoken</span><span class="keyword">]) || </span><span class="default">is_string</span><span class="keyword">(</span><span class="default">$result</span><span class="keyword">)) {<br />                    return </span><span class="default">false</span><span class="keyword">;<br />                }<br /><br />                </span><span class="default">$result </span><span class="keyword">= </span><span class="default">$result</span><span class="keyword">[</span><span class="default">$pathtoken</span><span class="keyword">];<br />                </span><span class="default">$pathtoken </span><span class="keyword">= </span><span class="default">strtok</span><span class="keyword">(</span><span class="default">$separator</span><span class="keyword">);<br />            }<br /><br />            return </span><span class="default">true</span><span class="keyword">;<br />        }<br /><br />        public function </span><span class="default">setSepatator </span><span class="keyword">(</span><span class="default">$separator</span><span class="keyword">) {<br />            </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">separator </span><span class="keyword">= </span><span class="default">$separator</span><span class="keyword">;<br />        }<br /><br />        public function </span><span class="default">getSeparator </span><span class="keyword">(</span><span class="default">$separator</span><span class="keyword">) {<br />            return </span><span class="default">$this</span><span class="keyword">-&gt;</span><span class="default">separator</span><span class="keyword">;<br />        }<br />    }<br /><br /></span><span class="default">?&gt;<br /></span><br />Code:<br /><span class="default">&lt;?php<br /><br />    $params </span><span class="keyword">= new </span><span class="default">ArrayAsPath</span><span class="keyword">;<br />    </span><span class="default">$params</span><span class="keyword">-&gt;</span><span class="default">set</span><span class="keyword">(array(<br />        </span><span class="string">'foo' </span><span class="keyword">=&gt; array(<br />            </span><span class="string">'bar' </span><span class="keyword">=&gt; array(<br />                </span><span class="string">'item' </span><span class="keyword">=&gt; </span><span class="string">'Value'<br />            </span><span class="keyword">)<br />        )<br />    ));<br /><br />    try {<br />        </span><span class="default">$params</span><span class="keyword">-&gt;</span><span class="default">set</span><span class="keyword">(</span><span class="string">'test'</span><span class="keyword">, </span><span class="string">'foo.bar.far.new'</span><span class="keyword">);<br />        </span><span class="default">printf</span><span class="keyword">(<br />            </span><span class="string">'Array:&lt;pre&gt;%s&lt;/pre&gt;<br />            foo.bar.item:&lt;pre&gt;%s&lt;/pre&gt;<br />            foo.bar.far:&lt;pre&gt;%s&lt;/pre&gt;<br />            foo.bar.far.new&lt;pre&gt;%s&lt;/pre&gt;'</span><span class="keyword">,<br />            </span><span class="default">var_export</span><span class="keyword">(</span><span class="default">$params</span><span class="keyword">-&gt;</span><span class="default">get</span><span class="keyword">(), </span><span class="default">true</span><span class="keyword">),<br />            </span><span class="default">var_export</span><span class="keyword">(</span><span class="default">$params</span><span class="keyword">-&gt;</span><span class="default">get</span><span class="keyword">(</span><span class="string">'foo.bar.item'</span><span class="keyword">), </span><span class="default">true</span><span class="keyword">),<br />            </span><span class="default">var_export</span><span class="keyword">(</span><span class="default">$params</span><span class="keyword">-&gt;</span><span class="default">get</span><span class="keyword">(</span><span class="string">'foo.bar.far'</span><span class="keyword">), </span><span class="default">true</span><span class="keyword">),<br />            </span><span class="default">var_export</span><span class="keyword">(</span><span class="default">$params</span><span class="keyword">-&gt;</span><span class="default">get</span><span class="keyword">(</span><span class="string">'foo.bar.far.new'</span><span class="keyword">), </span><span class="default">true</span><span class="keyword">)<br />        );<br />    } catch (</span><span class="default">ArrayAsPathException $e</span><span class="keyword">) {<br />        echo </span><span class="string">'Oops! It seems that something is wrong. '</span><span class="keyword">.</span><span class="default">$e</span><span class="keyword">-&gt;</span><span class="default">getMessage</span><span class="keyword">();<br />    }<br /><br /></span><span class="default">?&gt;<br /></span><br />Will display:<br />Array:<br />array (<br />  'foo' =&gt; <br />  array (<br />    'bar' =&gt; <br />    array (<br />      'item' =&gt; 'Value',<br />      'far' =&gt; <br />      array (<br />        'new' =&gt; 'test',<br />      ),<br />    ),<br />  ),<br />)<br /><br />foo.bar.item:<br />'Value'<br /><br />foo.bar.far:<br />array (<br />  'new' =&gt; 'test',<br />)<br /><br />foo.bar.far.new:<br />'test'</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="12055">  <div class="votes">
+    <div id="Vu12055">
+    <a href="https://www.php.net/manual/vote-note.php?id=12055&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd12055">
+    <a href="https://www.php.net/manual/vote-note.php?id=12055&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V12055" title="48% like this...">
+    -2
+    </div>
+  </div>
+  <a href="#12055" class="name">
+  <strong class="user"><em>slicky at newshelix dot com</em></strong></a><a class="genanchor" href="#12055"> &para;</a><div class="date" title="2001-03-20 01:57"><strong>23 years ago</strong></div>
+  <div class="text" id="Hcom12055">
+<div class="phpcode"><code><span class="html">Notice that you can also add arrays to other arrays with the $array[] "operator" while the dimension doesn't matter.<br /><br />Here's an example:<br />$x[w][x] = $y[y][z];<br />this will give you a 4dimensional assosiative array.<br />$x[][] = $y[][];<br />this will give you a 4dimensional non assosiative array.<br /><br />So let me come to the point. This get interessting for shortening things up. For instance:<br /><br /><span class="default">&lt;?php<br />        </span><span class="keyword">foreach (</span><span class="default">$lines </span><span class="keyword">as </span><span class="default">$line</span><span class="keyword">){<br />            if(!</span><span class="default">trim</span><span class="keyword">(</span><span class="default">$line</span><span class="keyword">)) continue;<br />            </span><span class="default">$tds</span><span class="keyword">[] = </span><span class="default">explode</span><span class="keyword">(</span><span class="string">"</span><span class="default">$delimiter</span><span class="string">"</span><span class="keyword">,</span><span class="default">$line</span><span class="keyword">);<br />        }<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="125025">  <div class="votes">
+    <div id="Vu125025">
+    <a href="https://www.php.net/manual/vote-note.php?id=125025&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd125025">
+    <a href="https://www.php.net/manual/vote-note.php?id=125025&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V125025" title="45% like this...">
+    -3
+    </div>
+  </div>
+  <a href="#125025" class="name">
+  <strong class="user"><em>razvan_bc at yahoo dot com</em></strong></a><a class="genanchor" href="#125025"> &para;</a><div class="date" title="2020-05-18 06:49"><strong>4 years ago</strong></div>
+  <div class="text" id="Hcom125025">
+<div class="phpcode"><code><span class="html">an array can execute code.<br />i try this on php 7.4 (xampp version)<br /><br /><span class="default">&lt;?php<br /><br /></span><span class="keyword">[<br />     </span><span class="default">$msg</span><span class="keyword">=</span><span class="string">'HI GUYS !'<br />    </span><span class="keyword">,print (</span><span class="default">$msg</span><span class="keyword">)<br />    ,(function()use (</span><span class="default">$msg</span><span class="keyword">){<br />        print </span><span class="string">'here is php'</span><span class="keyword">;<br />    })()<br />    ,print </span><span class="string">' I`m just an array ,alive one'<br /></span><span class="keyword">];<br /><br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="19774">  <div class="votes">
+    <div id="Vu19774">
+    <a href="https://www.php.net/manual/vote-note.php?id=19774&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd19774">
+    <a href="https://www.php.net/manual/vote-note.php?id=19774&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V19774" title="46% like this...">
+    -2
+    </div>
+  </div>
+  <a href="#19774" class="name">
+  <strong class="user"><em>jjm152 at hotmail dot com</em></strong></a><a class="genanchor" href="#19774"> &para;</a><div class="date" title="2002-03-10 06:22"><strong>22 years ago</strong></div>
+  <div class="text" id="Hcom19774">
+<div class="phpcode"><code><span class="html">The easiest way to "list" the values of either a normal 1 list array or a multi dimensional array is to use a foreach() clause.<br /><br />Example for 1 dim array:<br /><br /><span class="default">&lt;?php<br />   $arr </span><span class="keyword">= array( </span><span class="default">1</span><span class="keyword">, </span><span class="default">2</span><span class="keyword">, </span><span class="default">3</span><span class="keyword">, </span><span class="default">4</span><span class="keyword">, </span><span class="default">5 </span><span class="keyword">);<br />   foreach ( </span><span class="default">$arr </span><span class="keyword">as </span><span class="default">$val </span><span class="keyword">) { <br />       echo </span><span class="string">"Value: </span><span class="default">$Val</span><span class="string">\n"</span><span class="keyword">;<br />      }<br /></span><span class="default">?&gt;<br /></span><br />For multi dim array:<br /><br /><span class="default">&lt;?php<br />     $arr </span><span class="keyword">= array( </span><span class="default">1 </span><span class="keyword">=&gt; </span><span class="string">'one'</span><span class="keyword">, </span><span class="default">2 </span><span class="keyword">=&gt; </span><span class="string">'two'</span><span class="keyword">, </span><span class="default">3 </span><span class="keyword">=&gt; </span><span class="string">'three'</span><span class="keyword">, </span><span class="default">4 </span><span class="keyword">=&gt; </span><span class="string">'four, 5 =&gt; '</span><span class="default">five</span><span class="string">');<br />      foreach ( $arr as $key =&gt; $value ) { <br />       echo "Key: $key, Value: $value\n";<br />      }<br />?&gt;<br /><br />This is quite possibly the easiest way i'</span><span class="default">ve found to iterate through an </span><span class="keyword">array.</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="8740">  <div class="votes">
+    <div id="Vu8740">
+    <a href="https://www.php.net/manual/vote-note.php?id=8740&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd8740">
+    <a href="https://www.php.net/manual/vote-note.php?id=8740&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V8740" title="44% like this...">
+    -4
+    </div>
+  </div>
+  <a href="#8740" class="name">
+  <strong class="user"><em>rubein at earthlink dot net</em></strong></a><a class="genanchor" href="#8740"> &para;</a><div class="date" title="2000-09-26 11:07"><strong>23 years ago</strong></div>
+  <div class="text" id="Hcom8740">
+<div class="phpcode"><code><span class="html">Multidimensional arrays are actually single-dimensional arrays nested inside other single-dimensional arrays.<br /><br />$array[0] refers to element 0 of $array<br />$array[0][2] refers to element 2 of element 0 of $array.<br /><br />If an array was initialized like this:<br /><br />$array[0] = "foo";<br />$array[1][0] = "bar";<br />$array[1][1] = "baz";<br />$array[1][2] = "bam";<br /><br />then:<br />is_array($array) = TRUE<br />is_array($array[0]) = FALSE<br />is_array($array[1]) = TRUE<br />count($array) = 2 (elements 0 and 1)<br />count($array[1] = 3 (elements 0 thru 2)<br /><br />This can be really useful if you want to return a list of arrays that were stored in a file or something:<br /><br />$array[0] = unserialize($somedata);<br />$array[1] = unserialize($someotherdata);<br /><br />if $somedata["foo"] = 42 before it was serialized previously, you'd now have this:<br />$array[0]["foo"] = 42</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="60451">  <div class="votes">
+    <div id="Vu60451">
+    <a href="https://www.php.net/manual/vote-note.php?id=60451&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd60451">
+    <a href="https://www.php.net/manual/vote-note.php?id=60451&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V60451" title="42% like this...">
+    -4
+    </div>
+  </div>
+  <a href="#60451" class="name">
+  <strong class="user"><em>php</em></strong></a><a class="genanchor" href="#60451"> &para;</a><div class="date" title="2006-01-07 03:30"><strong>18 years ago</strong></div>
+  <div class="text" id="Hcom60451">
+<div class="phpcode"><code><span class="html">This function converts chunks of a string in an array:<br /><br />function array_str($str, $len) {<br />  $newstr = '';<br />  for($i = 0; $i &lt; strlen($str); $i++) {<br />    $newstr .= substr($str, $i, $len);<br />  }<br />  return $newstr;<br />}<br /><br />use it as:<br /><br />$str = "abcdefghilmn";<br />echo "&lt;table width=\"100%\"&gt;\n";<br />foreach(array_str($str, 4) as $chunk) {<br />  echo "&lt;tr&gt;&lt;td&gt;".$chunk."&lt;/td&gt;&lt;/tr&gt;\n";<br />}<br />echo "&lt;/table&gt;";<br /><br />this prints:<br /><br />------<br />abcd<br />------<br />efgh<br />------<br />ilmn<br />------<br /><br />It don't use regular expressions. Please add this function to php :)</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="117137">  <div class="votes">
+    <div id="Vu117137">
+    <a href="https://www.php.net/manual/vote-note.php?id=117137&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd117137">
+    <a href="https://www.php.net/manual/vote-note.php?id=117137&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V117137" title="41% like this...">
+    -6
+    </div>
+  </div>
+  <a href="#117137" class="name">
+  <strong class="user"><em>majkel</em></strong></a><a class="genanchor" href="#117137"> &para;</a><div class="date" title="2015-04-20 09:13"><strong>9 years ago</strong></div>
+  <div class="text" id="Hcom117137">
+<div class="phpcode"><code><span class="html">During initialization php parses every value as expression. One can declare variables, do calculations, or even manipulate "current" array<br /><br /><span class="default">&lt;?php<br /><br />$arr</span><span class="keyword">[</span><span class="string">'A'</span><span class="keyword">] = [<br />    &amp;</span><span class="default">$arr</span><span class="keyword">, </span><span class="comment">// circular reference<br />    </span><span class="string">'key' </span><span class="keyword">=&gt; </span><span class="string">'val'</span><span class="keyword">,<br />    </span><span class="default">$arr</span><span class="keyword">[</span><span class="string">'B'</span><span class="keyword">] = [ </span><span class="comment">// declare array, insert key and then value<br />        </span><span class="string">'a' </span><span class="keyword">=&gt; </span><span class="string">'b'</span><span class="keyword">,<br />    ],<br />    </span><span class="default">ucfirst</span><span class="keyword">(</span><span class="default">strtolower</span><span class="keyword">(</span><span class="string">'SOME TEXT'</span><span class="keyword">)), <br />    </span><span class="default">true </span><span class="keyword">? </span><span class="string">'TRUE' </span><span class="keyword">: </span><span class="string">'FALSE'</span><span class="keyword">, </span><span class="comment">// evaluate expression<br />    </span><span class="default">$x  </span><span class="keyword">= </span><span class="default">3</span><span class="keyword">, </span><span class="comment">// declare variable<br />    </span><span class="default">$x </span><span class="keyword">*= </span><span class="default">3</span><span class="keyword">, </span><span class="comment">// perform calculations<br /></span><span class="keyword">];<br /><br /></span><span class="default">var_dump</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">);<br /><br /></span><span class="comment">// Output<br />/*<br />array(2) {<br />  'B' =&gt; array(1) {<br />    'a' =&gt; string(1) "b"<br />  }<br />  'A' =&gt; array(7) {<br />    [0] =&gt; array(2) {<br />      'B' =&gt; array(1) {<br />        ...<br />      }<br />      'A' =&gt; &amp;array<br />    }<br />    'key' =&gt; string(3) "val"<br />    [1] =&gt; array(1) {<br />      'a' =&gt; string(1) "b"<br />    }<br />    [2] =&gt; string(9) "Some text"<br />    [3] =&gt; string(4) "TRUE"<br />    [4] =&gt; int(3)<br />    [5] =&gt; int(9)<br />  }<br />}<br />*/<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="61422">  <div class="votes">
+    <div id="Vu61422">
+    <a href="https://www.php.net/manual/vote-note.php?id=61422&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd61422">
+    <a href="https://www.php.net/manual/vote-note.php?id=61422&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V61422" title="42% like this...">
+    -4
+    </div>
+  </div>
+  <a href="#61422" class="name">
+  <strong class="user"><em>bill at carneyco dot com</em></strong></a><a class="genanchor" href="#61422"> &para;</a><div class="date" title="2006-02-02 08:42"><strong>18 years ago</strong></div>
+  <div class="text" id="Hcom61422">
+<div class="phpcode"><code><span class="html">I wanted to be able to control the flow of data in a loop instead of just building tables with it or having to write 500 select statements for single line items. This is what I came up with thanks to the help of my PHP brother in FL. Hope someone else gets some use out it. <br />&lt;?<br /><br />//set array variable <br />$results = array();<br /><br />//talk to the db<br />$query = "SELECT * FROM yourtable";<br />$result = mysql_query($query) or die(mysql_error());<br /><br />//count the rows and fields<br />$totalRows = mysql_num_rows($result);<br />$totalFields = mysql_num_fields($result);<br /><br />//start the loop<br />for ( $i = 0; $i &lt; $totalRows; ++$i ) {<br /><br />//make it 2 dim in case you change your order<br />  $results[$i] = mysql_fetch_array($result); <br /><br />//call data at will controlling the loop with the array<br />echo $results[your_row_id]['your_field_name']; }<br /><br />//print the entire array to see what lives where<br />print_r($results);  ?&gt;</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="31957">  <div class="votes">
+    <div id="Vu31957">
+    <a href="https://www.php.net/manual/vote-note.php?id=31957&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd31957">
+    <a href="https://www.php.net/manual/vote-note.php?id=31957&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V31957" title="42% like this...">
+    -3
+    </div>
+  </div>
+  <a href="#31957" class="name"><strong class="user"><em>Anonymous</em></strong></a><a class="genanchor" href="#31957"> &para;</a><div class="date" title="2003-05-10 03:53"><strong>21 years ago</strong></div>
+  <div class="text" id="Hcom31957">
+<div class="phpcode"><code><span class="html">Similarly to a comment by stlawson at sbcglobal dot net on this page:<br /><a href="http://www.php.net/basic-syntax.instruction-separation" rel="nofollow" target="_blank">http://www.php.net/basic-syntax.instruction-separation</a><br /><br />It is usually advisable to define your arrays like this:<br />$array = array(<br />     'foo',<br />     'bar',<br />);<br /><br />Note the comma after the last element - this is perfectly legal. Moreover,<br />it's best to add that last comma so that when you add new elements to the<br />array, you don't have to worry about adding a comma after what used to be<br />the last element.<br /><br /><span class="default">&lt;?php<br />$array </span><span class="keyword">= array(<br />     </span><span class="string">'foo'</span><span class="keyword">,<br />     </span><span class="string">'bar'</span><span class="keyword">,<br />     </span><span class="string">'baz'</span><span class="keyword">,<br />);<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="50097">  <div class="votes">
+    <div id="Vu50097">
+    <a href="https://www.php.net/manual/vote-note.php?id=50097&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd50097">
+    <a href="https://www.php.net/manual/vote-note.php?id=50097&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V50097" title="41% like this...">
+    -5
+    </div>
+  </div>
+  <a href="#50097" class="name">
+  <strong class="user"><em>rdude at fuzzelish dot com</em></strong></a><a class="genanchor" href="#50097"> &para;</a><div class="date" title="2005-02-17 01:35"><strong>19 years ago</strong></div>
+  <div class="text" id="Hcom50097">
+<div class="phpcode"><code><span class="html">If you are creating an array with a large number of static items, you will find serious performance differences between using the array() function and the $array[] construct. For example:<br />&lt;?<br /> // Slower method<br /> $my_array = array(1, 2, 3, ? 500);<br /> <br /> // Faster method<br /> $my_array[] = 1;<br /> $my_array[] = 2;<br /> $my_array[] = 3;<br /> ?<br /> $my_array[] = 500;<br />?&gt;</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="20898">  <div class="votes">
+    <div id="Vu20898">
+    <a href="https://www.php.net/manual/vote-note.php?id=20898&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd20898">
+    <a href="https://www.php.net/manual/vote-note.php?id=20898&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V20898" title="40% like this...">
+    -4
+    </div>
+  </div>
+  <a href="#20898" class="name">
+  <strong class="user"><em>jay at ezlasvegas dot net</em></strong></a><a class="genanchor" href="#20898"> &para;</a><div class="date" title="2002-04-20 04:21"><strong>22 years ago</strong></div>
+  <div class="text" id="Hcom20898">
+<div class="phpcode"><code><span class="html">If you want to create an array of a set size and you have PHP4, use<br />array_pad(array(), $SIZE, $INITIAL_VALUE); This can be handy if you wish<br />to initialize a bunch of variables at once: <br /><br />list($Var1, $Var2, etc) = array_pad(array(), $NUMBER_OF_VARS,<br />$INITIAL_VALUE);<br /><br />Jay Walker<br />Las Vegas Hotel Associate<br /><a href="http://www.ezlasvegas.net" rel="nofollow" target="_blank">http://www.ezlasvegas.net</a></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="68682">  <div class="votes">
+    <div id="Vu68682">
+    <a href="https://www.php.net/manual/vote-note.php?id=68682&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd68682">
+    <a href="https://www.php.net/manual/vote-note.php?id=68682&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V68682" title="40% like this...">
+    -6
+    </div>
+  </div>
+  <a href="#68682" class="name">
+  <strong class="user"><em>webmaster at phpemailformprocessor dot com</em></strong></a><a class="genanchor" href="#68682"> &para;</a><div class="date" title="2006-08-06 09:48"><strong>18 years ago</strong></div>
+  <div class="text" id="Hcom68682">
+<div class="phpcode"><code><span class="html">When using an array to create a list of keys and values for a select box generator which will consist of states I found using "NULL" as an index and ""(empty value) as a value to be useful:<br /><br /><span class="default">&lt;?php<br /><br />$states </span><span class="keyword">= array(<br />    </span><span class="default">0    </span><span class="keyword">=&gt; </span><span class="string">'Select a State'</span><span class="keyword">,<br />    </span><span class="default">NULL </span><span class="keyword">=&gt; </span><span class="string">''</span><span class="keyword">,<br />    </span><span class="default">1    </span><span class="keyword">=&gt; </span><span class="string">'AL - Alabama'</span><span class="keyword">,<br />    </span><span class="default">2    </span><span class="keyword">=&gt; </span><span class="string">'AK - Alaska'</span><span class="keyword">,<br />    </span><span class="comment"># And so on ...<br /></span><span class="keyword">);<br /><br /></span><span class="default">$select </span><span class="keyword">= </span><span class="string">'&lt;select name="state" id="state" size="1"&gt;'</span><span class="keyword">.</span><span class="string">"\r\n"</span><span class="keyword">;<br /><br />foreach(</span><span class="default">$states </span><span class="keyword">as </span><span class="default">$key </span><span class="keyword">=&gt; </span><span class="default">$value</span><span class="keyword">){<br />    </span><span class="default">$select </span><span class="keyword">.= </span><span class="string">"\t"</span><span class="keyword">.</span><span class="string">'&lt;option value="'</span><span class="keyword">.</span><span class="default">$key</span><span class="keyword">.</span><span class="string">'"&gt;' </span><span class="keyword">. </span><span class="default">$value</span><span class="keyword">.</span><span class="string">'&lt;/option&gt;'</span><span class="keyword">.</span><span class="string">"\r\n"</span><span class="keyword">;<br />}<br /><br /></span><span class="default">$select </span><span class="keyword">.= </span><span class="string">'&lt;/select&gt;'</span><span class="keyword">;<br /><br />echo </span><span class="default">$select</span><span class="keyword">;<br /><br /></span><span class="default">?&gt;<br /></span><br /> This will print out:<br /><br />&lt;select name="state" id="state" size="1"&gt;<br />    &lt;option value="0"&gt;Select a State&lt;/option&gt;<br />    &lt;option value=""&gt;&lt;/option&gt;<br />    &lt;option value="1"&gt;AL - Alabama&lt;/option&gt;<br />    &lt;option value="2"&gt;AK - Alaska&lt;/option&gt;<br />    # And so on ...<br /><br />&lt;/select&gt;<br /><br />Now a user has a blank value to select if they later decide to not provide their address in the form. The first two options will return TRUE when checked against the php function - EMPTY() after the form is submitted when processing the form</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="26470">  <div class="votes">
+    <div id="Vu26470">
+    <a href="https://www.php.net/manual/vote-note.php?id=26470&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd26470">
+    <a href="https://www.php.net/manual/vote-note.php?id=26470&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V26470" title="41% like this...">
+    -7
+    </div>
+  </div>
+  <a href="#26470" class="name">
+  <strong class="user"><em>MadLogic at Paradise dot net dot nz</em></strong></a><a class="genanchor" href="#26470"> &para;</a><div class="date" title="2002-10-31 02:39"><strong>21 years ago</strong></div>
+  <div class="text" id="Hcom26470">
+<div class="phpcode"><code><span class="html">Heres a simple yet intelligent way of setting an array, grabbing the values from the array using a loop.<br /><br /><span class="default">&lt;?php<br />$ary </span><span class="keyword">= array(</span><span class="string">"1"</span><span class="keyword">=&gt;</span><span class="string">'One'</span><span class="keyword">,</span><span class="string">'Two'</span><span class="keyword">,</span><span class="string">"3"</span><span class="keyword">=&gt;</span><span class="string">'Three'</span><span class="keyword">);<br /></span><span class="default">$a </span><span class="keyword">= </span><span class="string">'0'</span><span class="keyword">; </span><span class="default">$b </span><span class="keyword">= </span><span class="default">count</span><span class="keyword">(</span><span class="default">$ary</span><span class="keyword">);<br />while (</span><span class="default">$a </span><span class="keyword">&lt;= </span><span class="default">$b</span><span class="keyword">) {<br />  </span><span class="default">$pr </span><span class="keyword">= </span><span class="default">$ary</span><span class="keyword">[</span><span class="default">$a</span><span class="keyword">];<br />  print </span><span class="string">"</span><span class="default">$pr</span><span class="string">&lt;br&gt;"</span><span class="keyword">;<br />  </span><span class="default">$a</span><span class="keyword">++;<br />}<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="50115">  <div class="votes">
+    <div id="Vu50115">
+    <a href="https://www.php.net/manual/vote-note.php?id=50115&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd50115">
+    <a href="https://www.php.net/manual/vote-note.php?id=50115&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V50115" title="41% like this...">
+    -8
+    </div>
+  </div>
+  <a href="#50115" class="name">
+  <strong class="user"><em>mortoray at ecircle-ag dot com</em></strong></a><a class="genanchor" href="#50115"> &para;</a><div class="date" title="2005-02-18 05:35"><strong>19 years ago</strong></div>
+  <div class="text" id="Hcom50115">
+<div class="phpcode"><code><span class="html">Be careful if you need to use mixed types with a key of 0 in an array, as several distinct forms end up being the same key:<br /><br />$a = array();<br />$a[null] = 1;<br />$a[0] = 2;<br />$a['0'] = 3;<br />$a["0"] = 4;<br />$a[false] = 5;<br />$a[0.0] = 6;<br />$a[''] = 7;<br />$a[] = 8;<br /><br />print_r( $a );<br /><br />This will print out only 3 values: 6, 7, 8.</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="107817">  <div class="votes">
+    <div id="Vu107817">
+    <a href="https://www.php.net/manual/vote-note.php?id=107817&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd107817">
+    <a href="https://www.php.net/manual/vote-note.php?id=107817&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V107817" title="38% like this...">
+    -8
+    </div>
+  </div>
+  <a href="#107817" class="name">
+  <strong class="user"><em>qeremy</em></strong></a><a class="genanchor" href="#107817"> &para;</a><div class="date" title="2012-03-07 02:50"><strong>12 years ago</strong></div>
+  <div class="text" id="Hcom107817">
+<div class="phpcode"><code><span class="html">Some tricky functions;<br /><br /><span class="default">&lt;?php<br /></span><span class="keyword">function </span><span class="default">is_array_assoc</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">) {<br />    if (</span><span class="default">is_array</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">)) {<br />        foreach (</span><span class="default">$arr </span><span class="keyword">as </span><span class="default">$k </span><span class="keyword">=&gt; </span><span class="default">$v</span><span class="keyword">) {<br />            if (</span><span class="default">is_string</span><span class="keyword">(</span><span class="default">$k</span><span class="keyword">) || (</span><span class="default">is_int</span><span class="keyword">(</span><span class="default">$k</span><span class="keyword">) &amp;&amp; </span><span class="default">$k </span><span class="keyword">&lt; </span><span class="default">0</span><span class="keyword">)) {<br />                return </span><span class="default">1</span><span class="keyword">;<br />            }<br />        }<br />        return </span><span class="default">0</span><span class="keyword">;<br />    }<br />    return -</span><span class="default">1</span><span class="keyword">;<br />}<br /><br />function </span><span class="default">is_array_multi</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">) {<br />    return </span><span class="default">is_array</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">)<br />        ? (</span><span class="default">count</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">) != </span><span class="default">count</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">, </span><span class="default">COUNT_RECURSIVE</span><span class="keyword">) ? </span><span class="default">1 </span><span class="keyword">: </span><span class="default">0</span><span class="keyword">)<br />        : -</span><span class="default">1</span><span class="keyword">;<br />}<br /><br /></span><span class="default">$arr</span><span class="keyword">[] = array(</span><span class="string">"foo"</span><span class="keyword">, </span><span class="string">"bar"</span><span class="keyword">, </span><span class="default">1.09</span><span class="keyword">);<br /></span><span class="default">$arr</span><span class="keyword">[] = array(</span><span class="string">"red"</span><span class="keyword">, </span><span class="string">"yellow"</span><span class="keyword">, </span><span class="default">1 </span><span class="keyword">=&gt; </span><span class="string">"foo"</span><span class="keyword">);<br /></span><span class="default">$arr</span><span class="keyword">[] = array(</span><span class="string">"red"</span><span class="keyword">, </span><span class="string">"yellow"</span><span class="keyword">, -</span><span class="default">1 </span><span class="keyword">=&gt; </span><span class="string">"foo"</span><span class="keyword">);<br /></span><span class="default">$arr</span><span class="keyword">[] = array(</span><span class="string">"x" </span><span class="keyword">=&gt; array(</span><span class="string">"red"</span><span class="keyword">, </span><span class="string">"yellow"</span><span class="keyword">), </span><span class="string">"y" </span><span class="keyword">=&gt; array(</span><span class="string">"one"</span><span class="keyword">, </span><span class="string">"two"</span><span class="keyword">));<br /></span><span class="default">$arr</span><span class="keyword">[] = array();<br /></span><span class="default">$arr</span><span class="keyword">[] = </span><span class="string">"s"</span><span class="keyword">;<br /><br />foreach (</span><span class="default">$arr </span><span class="keyword">as </span><span class="default">$a</span><span class="keyword">) {<br />    echo </span><span class="default">is_array_assoc</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">) .</span><span class="string">"\n"</span><span class="keyword">;<br />}<br />echo </span><span class="string">"\n"</span><span class="keyword">;<br />foreach (</span><span class="default">$arr </span><span class="keyword">as </span><span class="default">$a</span><span class="keyword">) {<br />    echo </span><span class="default">is_array_multi</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">) .</span><span class="string">"\n"</span><span class="keyword">;<br />}<br /></span><span class="default">?&gt;<br /></span><br />0<br />0<br />1<br />1<br />0<br />-1<br /><br />0<br />0<br />0<br />1<br />0<br />-1<br /><br /><span class="default">&lt;?php<br /></span><span class="keyword">function </span><span class="default">array_count</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">) {<br />    </span><span class="default">$r </span><span class="keyword">= </span><span class="default">0</span><span class="keyword">;<br />    foreach (</span><span class="default">$arr </span><span class="keyword">as </span><span class="default">$k </span><span class="keyword">=&gt; </span><span class="default">$v</span><span class="keyword">) {<br />        if (</span><span class="default">is_array</span><span class="keyword">(</span><span class="default">$v</span><span class="keyword">)) {<br />            </span><span class="default">$r</span><span class="keyword">++;<br />        }<br />    }<br />    return </span><span class="default">$r</span><span class="keyword">;<br />}<br /><br />function </span><span class="default">array_count_all</span><span class="keyword">(</span><span class="default">$arr</span><span class="keyword">, </span><span class="default">$r </span><span class="keyword">= </span><span class="default">0</span><span class="keyword">) {<br />    foreach (</span><span class="default">$arr </span><span class="keyword">as </span><span class="default">$k </span><span class="keyword">=&gt; </span><span class="default">$v</span><span class="keyword">) {<br />        if (</span><span class="default">is_array</span><span class="keyword">(</span><span class="default">$v</span><span class="keyword">)) {<br />            </span><span class="default">$r </span><span class="keyword">= </span><span class="default">array_count_all</span><span class="keyword">(</span><span class="default">$v</span><span class="keyword">, </span><span class="default">$r</span><span class="keyword">);<br />            </span><span class="default">$r</span><span class="keyword">++;<br />        }<br />    }<br />    return </span><span class="default">$r</span><span class="keyword">;<br />}<br /><br /></span><span class="default">$a </span><span class="keyword">= array(</span><span class="string">"foo"</span><span class="keyword">, </span><span class="string">"bar"</span><span class="keyword">, </span><span class="default">1.09</span><span class="keyword">, array(</span><span class="default">1</span><span class="keyword">,</span><span class="default">2</span><span class="keyword">,</span><span class="default">3</span><span class="keyword">), array(</span><span class="string">"a" </span><span class="keyword">=&gt; </span><span class="string">"aaa"</span><span class="keyword">));<br />echo </span><span class="default">array_count</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">); </span><span class="comment">// 2<br /><br /></span><span class="default">$a </span><span class="keyword">= array(<br />    </span><span class="string">"foo"</span><span class="keyword">, </span><span class="string">"bar"</span><span class="keyword">, </span><span class="default">1.09</span><span class="keyword">, <br />    </span><span class="string">"x" </span><span class="keyword">=&gt; array(</span><span class="default">1</span><span class="keyword">,</span><span class="default">2</span><span class="keyword">,</span><span class="default">3</span><span class="keyword">), <br />    array(</span><span class="string">"a" </span><span class="keyword">=&gt; </span><span class="string">"aaa"</span><span class="keyword">, </span><span class="string">"b" </span><span class="keyword">=&gt; array(), </span><span class="string">"c" </span><span class="keyword">=&gt; array(</span><span class="string">""</span><span class="keyword">), </span><span class="string">"d" </span><span class="keyword">=&gt; array(</span><span class="string">""</span><span class="keyword">)), <br />    </span><span class="string">"e" </span><span class="keyword">=&gt; array(</span><span class="string">""</span><span class="keyword">), <br />    </span><span class="string">"z" </span><span class="keyword">=&gt; array(</span><span class="string">""</span><span class="keyword">), <br />    </span><span class="string">"q" </span><span class="keyword">=&gt; array(</span><span class="string">""</span><span class="keyword">, array()),<br />    </span><span class="string">"w" </span><span class="keyword">=&gt; array(</span><span class="string">"lorem"</span><span class="keyword">, </span><span class="default">1 </span><span class="keyword">=&gt; </span><span class="string">"impsum"</span><span class="keyword">, </span><span class="default">18</span><span class="keyword">, </span><span class="string">"dolor"</span><span class="keyword">, array(</span><span class="string">"last as 11th array"</span><span class="keyword">))<br />);<br />echo </span><span class="default">array_count_all</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">); </span><span class="comment">// 11<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="52885">  <div class="votes">
+    <div id="Vu52885">
+    <a href="https://www.php.net/manual/vote-note.php?id=52885&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd52885">
+    <a href="https://www.php.net/manual/vote-note.php?id=52885&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V52885" title="40% like this...">
+    -11
+    </div>
+  </div>
+  <a href="#52885" class="name">
+  <strong class="user"><em>aissatya at yahoo dot com</em></strong></a><a class="genanchor" href="#52885"> &para;</a><div class="date" title="2005-05-16 01:48"><strong>19 years ago</strong></div>
+  <div class="text" id="Hcom52885">
+<div class="phpcode"><code><span class="html"><span class="default">&lt;?php<br /><br />$foo </span><span class="keyword">= array(</span><span class="string">'bar' </span><span class="keyword">=&gt; </span><span class="string">'baz'</span><span class="keyword">);<br />echo </span><span class="string">"Hello </span><span class="keyword">{</span><span class="default">$foo</span><span class="keyword">[</span><span class="string">'bar'</span><span class="keyword">]}</span><span class="string">!"</span><span class="keyword">; </span><span class="comment">// Hello baz!<br /><br /></span><span class="default">?&gt;</span> <br /><span class="default">&lt;?php<br />$firstquarter </span><span class="keyword">= array(</span><span class="default">1 </span><span class="keyword">=&gt; </span><span class="string">'January'</span><span class="keyword">, </span><span class="string">'February'</span><span class="keyword">, </span><span class="string">'March'</span><span class="keyword">);<br /></span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$firstquarter</span><span class="keyword">);<br /></span><span class="default">?&gt;</span> <br /><span class="default">&lt;?php<br />$fruits </span><span class="keyword">= array (<br />   </span><span class="string">"fruits"  </span><span class="keyword">=&gt; array(</span><span class="string">"a" </span><span class="keyword">=&gt; </span><span class="string">"orange"</span><span class="keyword">, </span><span class="string">"b" </span><span class="keyword">=&gt; </span><span class="string">"banana"</span><span class="keyword">, </span><span class="string">"c" </span><span class="keyword">=&gt; </span><span class="string">"apple"</span><span class="keyword">),<br />   </span><span class="string">"numbers" </span><span class="keyword">=&gt; array(</span><span class="default">1</span><span class="keyword">, </span><span class="default">2</span><span class="keyword">, </span><span class="default">3</span><span class="keyword">, </span><span class="default">4</span><span class="keyword">, </span><span class="default">5</span><span class="keyword">, </span><span class="default">6</span><span class="keyword">),<br />   </span><span class="string">"holes"  </span><span class="keyword">=&gt; array(</span><span class="string">"first"</span><span class="keyword">, </span><span class="default">5 </span><span class="keyword">=&gt; </span><span class="string">"second"</span><span class="keyword">, </span><span class="string">"third"</span><span class="keyword">)<br />);<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="96520">  <div class="votes">
+    <div id="Vu96520">
+    <a href="https://www.php.net/manual/vote-note.php?id=96520&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd96520">
+    <a href="https://www.php.net/manual/vote-note.php?id=96520&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V96520" title="38% like this...">
+    -6
+    </div>
+  </div>
+  <a href="#96520" class="name">
+  <strong class="user"><em>eugene at ultimatecms dot co dot za</em></strong></a><a class="genanchor" href="#96520"> &para;</a><div class="date" title="2010-03-03 06:29"><strong>14 years ago</strong></div>
+  <div class="text" id="Hcom96520">
+<div class="phpcode"><code><span class="html">This is a useful way to get foreign key variables from a specific sql table.<br />This function can be used to include all relevant data from all relating tables:<br /><br /><span class="default">&lt;?php<br /></span><span class="keyword">function </span><span class="default">get_string_between</span><span class="keyword">(</span><span class="default">$string</span><span class="keyword">, </span><span class="default">$start</span><span class="keyword">, </span><span class="default">$end</span><span class="keyword">){<br />         </span><span class="default">$string </span><span class="keyword">= </span><span class="string">" "</span><span class="keyword">.</span><span class="default">$string</span><span class="keyword">; <br />         </span><span class="default">$ini </span><span class="keyword">= </span><span class="default">strpos</span><span class="keyword">(</span><span class="default">$string</span><span class="keyword">,</span><span class="default">$start</span><span class="keyword">);<br />         if(</span><span class="default">$ini </span><span class="keyword">== </span><span class="default">0</span><span class="keyword">)  <br />                return </span><span class="default">$tbl</span><span class="keyword">; <br />         </span><span class="default">$ini </span><span class="keyword">+= </span><span class="default">strlen</span><span class="keyword">(</span><span class="default">$start</span><span class="keyword">); <br />         </span><span class="default">$len </span><span class="keyword">= </span><span class="default">strpos</span><span class="keyword">(</span><span class="default">$string</span><span class="keyword">,</span><span class="default">$end</span><span class="keyword">,</span><span class="default">$ini</span><span class="keyword">) - </span><span class="default">$ini</span><span class="keyword">; <br />         return </span><span class="default">substr</span><span class="keyword">(</span><span class="default">$string</span><span class="keyword">,</span><span class="default">$ini</span><span class="keyword">,</span><span class="default">$len</span><span class="keyword">); <br />} <br /><br />function </span><span class="default">get_foreign_keys</span><span class="keyword">(</span><span class="default">$tbl</span><span class="keyword">) {<br />        </span><span class="default">$query </span><span class="keyword">= </span><span class="default">query_getrow</span><span class="keyword">(</span><span class="string">"SHOW CREATE TABLE "</span><span class="keyword">.</span><span class="default">mysql_escape_string</span><span class="keyword">(</span><span class="default">$tbl</span><span class="keyword">));<br /><br />        </span><span class="default">$dat </span><span class="keyword">= </span><span class="default">explode</span><span class="keyword">(</span><span class="string">'CONSTRAINT'</span><span class="keyword">,</span><span class="default">$query</span><span class="keyword">[</span><span class="default">1</span><span class="keyword">]);<br />        foreach(</span><span class="default">$dat </span><span class="keyword">as </span><span class="default">$d </span><span class="keyword">=&gt; </span><span class="default">$a</span><span class="keyword">) {<br />                if(</span><span class="default">strpos</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">,</span><span class="string">"FOREIGN KEY"</span><span class="keyword">))<br />                </span><span class="default">$data</span><span class="keyword">[</span><span class="string">'keys'</span><span class="keyword">][] = array(</span><span class="default">$tbl</span><span class="keyword">,</span><span class="default">get_string_between</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">,</span><span class="string">"` FOREIGN KEY (`"</span><span class="keyword">,</span><span class="string">"`) REFERENCES"</span><span class="keyword">));<br />        }                       <br /><br />        foreach(</span><span class="default">$dat </span><span class="keyword">as </span><span class="default">$d </span><span class="keyword">=&gt; </span><span class="default">$a</span><span class="keyword">) {<br />                if(</span><span class="default">strpos</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">,</span><span class="string">"REFERENCE"</span><span class="keyword">))<br />                </span><span class="default">$data</span><span class="keyword">[</span><span class="string">'references'</span><span class="keyword">][] = </span><span class="default">explode</span><span class="keyword">(</span><span class="string">'` (`'</span><span class="keyword">,</span><span class="default">get_string_between</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">,</span><span class="string">"REFERENCES `"</span><span class="keyword">,</span><span class="string">"`) ON"</span><span class="keyword">));<br />        }<br />        return </span><span class="default">$data</span><span class="keyword">;<br />}<br /><br /></span><span class="comment">//Example code:<br /><br />        </span><span class="default">$data </span><span class="keyword">= </span><span class="default">get_foreign_keys</span><span class="keyword">(</span><span class="string">'task_table'</span><span class="keyword">);<br />        echo </span><span class="string">'&lt;pre&gt;'</span><span class="keyword">;<br />        </span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$data</span><span class="keyword">);<br />        echo </span><span class="string">'&lt;/pre&gt;'</span><span class="keyword">;<br /><br /></span><span class="default">?&gt;<br /></span><br />// $query[1] outputs:<br /><br />CREATE TABLE `task_table` (<br />  `task_id` int(64) NOT NULL auto_increment,<br />  `ticket_id` int(64) NOT NULL,<br />  `task_type` varchar(64) NOT NULL,<br />  `comment` text,<br />  `assigned_to` int(11) default NULL,<br />  `dependant` int(64) default NULL,<br />  `resolved` int(1) default NULL,<br />  PRIMARY KEY  (`task_id`),<br />  KEY `ticket_id` (`ticket_id`,`dependant`),<br />  KEY `assigned_to` (`assigned_to`),<br />  KEY `task_dependant` (`dependant`),<br />  CONSTRAINT `task_table_ibfk_1` FOREIGN KEY (`ticket_id`) REFERENCES `tickets_table` (`ticket_id`) ON DELETE CASCADE ON UPDATE CASCADE,<br />  CONSTRAINT `task_table_ibfk_2` FOREIGN KEY (`assigned_to`) REFERENCES `contact_table` (`contact_id`) ON DELETE CASCADE ON UPDATE CASCADE,<br />  CONSTRAINT `task_table_ibfk_3` FOREIGN KEY (`dependant`) REFERENCES `task_table` (`task_id`) ON DELETE CASCADE ON UPDATE CASCADE<br />) ENGINE=InnoDB DEFAULT CHARSET=latin1<br /><br />// $data outputs:<br />Array (<br />    [keys] =&gt; Array<br />        (<br />            [0] =&gt; Array<br />                (<br />                    [0] =&gt; task_table<br />                    [1] =&gt; ticket_id<br />                )<br /><br />            [1] =&gt; Array<br />                (<br />                    [0] =&gt; task_table<br />                    [1] =&gt; assigned_to<br />                )<br /><br />            [2] =&gt; Array<br />                (<br />                    [0] =&gt; task_table<br />                    [1] =&gt; dependant<br />                )<br />        )<br /><br />    [references] =&gt; Array<br />        (<br />            [0] =&gt; Array<br />                (<br />                    [0] =&gt; tickets_table<br />                    [1] =&gt; ticket_id<br />                )<br /><br />            [1] =&gt; Array<br />                (<br />                    [0] =&gt; contact_table<br />                    [1] =&gt; contact_id<br />                )<br /><br />            [2] =&gt; Array<br />                (<br />                    [0] =&gt; task_table<br />                    [1] =&gt; task_id<br />                )<br />        )<br />)</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="119189">  <div class="votes">
+    <div id="Vu119189">
+    <a href="https://www.php.net/manual/vote-note.php?id=119189&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd119189">
+    <a href="https://www.php.net/manual/vote-note.php?id=119189&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V119189" title="39% like this...">
+    -12
+    </div>
+  </div>
+  <a href="#119189" class="name">
+  <strong class="user"><em>ayyappan dot ashok at gmail dot com</em></strong></a><a class="genanchor" href="#119189"> &para;</a><div class="date" title="2016-04-18 06:26"><strong>8 years ago</strong></div>
+  <div class="text" id="Hcom119189">
+<div class="phpcode"><code><span class="html">The code bellow by dave@wp.pl:<br /><br />$var_name='var';<br />$var=array(0,1,2,3,4);<br />echo $$var_name[2]; <br /><br />//prints NOTHING instead 2.<br />// prints 2 with PHP version 7.01 onwards<br /><br />Note :<br />This results 2 with PHP version 7.01 onwards. Other versions throws a notice error</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="18613">  <div class="votes">
+    <div id="Vu18613">
+    <a href="https://www.php.net/manual/vote-note.php?id=18613&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd18613">
+    <a href="https://www.php.net/manual/vote-note.php?id=18613&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V18613" title="40% like this...">
+    -11
+    </div>
+  </div>
+  <a href="#18613" class="name">
+  <strong class="user"><em>tobiasquinteiro at ig dot com dot br</em></strong></a><a class="genanchor" href="#18613"> &para;</a><div class="date" title="2002-01-29 12:25"><strong>22 years ago</strong></div>
+  <div class="text" id="Hcom18613">
+<div class="phpcode"><code><span class="html">&lt;?<br />        // This is a small script that shows how to use an multiple array<br />        for($x = 0;$x &lt; 10;$x++){<br />                for($y = 0;$y &lt; 10;$y++){<br />                        $mat[$x][$y] = "$x,$y";<br />                }<br />        }<br /><br />        for($x = 0;$x &lt; count($mat);$x++){<br />                for($y = 0;$y &lt; count($mat[$x]);$y++){<br />                        echo    "mat[$x][$y]: " .<br />                                $mat[$x][$y] . " ";<br />                }<br />                echo "\n";<br />        }<br />?&gt;</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="36633">  <div class="votes">
+    <div id="Vu36633">
+    <a href="https://www.php.net/manual/vote-note.php?id=36633&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd36633">
+    <a href="https://www.php.net/manual/vote-note.php?id=36633&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V36633" title="40% like this...">
+    -13
+    </div>
+  </div>
+  <a href="#36633" class="name">
+  <strong class="user"><em>baZz</em></strong></a><a class="genanchor" href="#36633"> &para;</a><div class="date" title="2003-10-16 03:27"><strong>20 years ago</strong></div>
+  <div class="text" id="Hcom36633">
+<div class="phpcode"><code><span class="html">Chek this out!!!. Suppose that you want to create an array like the following:<br /><span class="default">&lt;?php<br />  $arr1 </span><span class="keyword">= (<br />    </span><span class="default">0 </span><span class="keyword">=&gt; array (</span><span class="string">"customer"</span><span class="keyword">=&gt;</span><span class="string">"Client 1"</span><span class="keyword">,</span><span class="string">"Item a"</span><span class="keyword">),<br />    </span><span class="default">1 </span><span class="keyword">=&gt; array (</span><span class="string">"customer"</span><span class="keyword">=&gt;</span><span class="string">"Client 2"</span><span class="keyword">,</span><span class="string">"Item b"</span><span class="keyword">)<br />  );<br /></span><span class="default">?&gt;<br /></span>Seems prety easy, but what if you want to generate it dinamically woops!!!.  Imagine that you have a file with thousands of lines and each line is a purchase order from diferent clients:<br /><span class="default">&lt;?php<br /></span><span class="comment">/*function to add elements*/<br /></span><span class="keyword">function </span><span class="default">addArray</span><span class="keyword">(&amp;</span><span class="default">$array</span><span class="keyword">, </span><span class="default">$id</span><span class="keyword">, </span><span class="default">$var</span><span class="keyword">)<br />{<br />    </span><span class="default">$tempArray </span><span class="keyword">= array( </span><span class="default">$var </span><span class="keyword">=&gt; </span><span class="default">$id</span><span class="keyword">);<br />    </span><span class="default">$array </span><span class="keyword">= </span><span class="default">array_merge </span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">, </span><span class="default">$tempArray</span><span class="keyword">);<br />}<br /></span><span class="comment">/*The same as above but the element is an array*/<br /></span><span class="keyword">function </span><span class="default">addArrayArr</span><span class="keyword">(&amp;</span><span class="default">$array</span><span class="keyword">, </span><span class="default">$var</span><span class="keyword">, &amp;</span><span class="default">$array1</span><span class="keyword">)<br />{<br />    </span><span class="default">$tempArray </span><span class="keyword">= array(</span><span class="default">$var </span><span class="keyword">=&gt; </span><span class="default">$array1</span><span class="keyword">);<br />    </span><span class="default">$array </span><span class="keyword">= </span><span class="default">array_merge </span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">, </span><span class="default">$tempArray</span><span class="keyword">);<br />}<br /></span><span class="comment">/*labels of our array or heders of the file*/<br /></span><span class="default">$keyarr </span><span class="keyword">= array(</span><span class="string">"customer"</span><span class="keyword">,</span><span class="string">"item"</span><span class="keyword">);<br /></span><span class="comment">/*info that may you read from a file line 1 and 2*/<br /></span><span class="default">$valarr0 </span><span class="keyword">= array(</span><span class="string">"Client 1"</span><span class="keyword">,</span><span class="string">"Item a"</span><span class="keyword">);<br /></span><span class="default">$valarr1 </span><span class="keyword">= array(</span><span class="string">"Client 2"</span><span class="keyword">,</span><span class="string">"Item b"</span><span class="keyword">);<br /><br /></span><span class="default">$numofrows </span><span class="keyword">= </span><span class="default">2</span><span class="keyword">;</span><span class="comment">/*In our case is just two lines*/<br /></span><span class="default">$tmpArray </span><span class="keyword">= array();<br />for(</span><span class="default">$i </span><span class="keyword">= </span><span class="default">0</span><span class="keyword">; </span><span class="default">$i </span><span class="keyword">&lt; </span><span class="default">$numofrows</span><span class="keyword">; </span><span class="default">$i</span><span class="keyword">++){<br />  </span><span class="default">$tmp </span><span class="keyword">= </span><span class="string">"valarr</span><span class="default">$i</span><span class="string">"</span><span class="keyword">;<br />  </span><span class="default">$tmpvar </span><span class="keyword">= ${</span><span class="default">$tmp</span><span class="keyword">};</span><span class="comment">/*Using var of vars tricky tricky*/<br />  </span><span class="keyword">foreach( </span><span class="default">$keyarr </span><span class="keyword">as </span><span class="default">$key</span><span class="keyword">=&gt;</span><span class="default">$value</span><span class="keyword">){     <br />    </span><span class="default">addArray</span><span class="keyword">(</span><span class="default">$tmparr</span><span class="keyword">,</span><span class="default">$tmpvar</span><span class="keyword">[</span><span class="default">$key</span><span class="keyword">],</span><span class="default">$value</span><span class="keyword">);<br />  }<br />  </span><span class="default">addArrayArr</span><span class="keyword">(</span><span class="default">$finalarr</span><span class="keyword">,</span><span class="default">$i</span><span class="keyword">,</span><span class="default">$tmparr</span><span class="keyword">);<br />} </span><span class="comment">/*voila all it's perfectly ordered on finalarr*/<br /><br />/*Here we just print the info but you can insert it into a database*/<br /></span><span class="keyword">echo </span><span class="string">"Customer: "</span><span class="keyword">.</span><span class="default">$finalarr</span><span class="keyword">[</span><span class="default">0</span><span class="keyword">][</span><span class="string">"customer"</span><span class="keyword">].</span><span class="string">"&lt;br&gt;"</span><span class="keyword">;<br />echo </span><span class="string">"Item: "</span><span class="keyword">.</span><span class="default">$finalarr</span><span class="keyword">[</span><span class="default">0</span><span class="keyword">][</span><span class="string">"item"</span><span class="keyword">].</span><span class="string">"&lt;br&gt;"</span><span class="keyword">;<br />echo </span><span class="string">"Customer: "</span><span class="keyword">.</span><span class="default">$finalarr</span><span class="keyword">[</span><span class="default">1</span><span class="keyword">][</span><span class="string">"customer"</span><span class="keyword">].</span><span class="string">"&lt;br&gt;"</span><span class="keyword">;<br />echo </span><span class="string">"Item: "</span><span class="keyword">.</span><span class="default">$finalarr</span><span class="keyword">[</span><span class="default">1</span><span class="keyword">][</span><span class="string">"item"</span><span class="keyword">].</span><span class="string">"&lt;br&gt;"</span><span class="keyword">;          <br /></span><span class="default">?&gt;<br /></span><br />The lines above should print something like:<br />Customer: Client 1<br />Item: Item a<br />Customer: Client 2<br />Item: Item b<br />I hope someone find this useful.</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="29779">  <div class="votes">
+    <div id="Vu29779">
+    <a href="https://www.php.net/manual/vote-note.php?id=29779&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd29779">
+    <a href="https://www.php.net/manual/vote-note.php?id=29779&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V29779" title="38% like this...">
+    -6
+    </div>
+  </div>
+  <a href="#29779" class="name">
+  <strong class="user"><em>marcel at labor-club dot de</em></strong></a><a class="genanchor" href="#29779"> &para;</a><div class="date" title="2003-02-24 07:58"><strong>21 years ago</strong></div>
+  <div class="text" id="Hcom29779">
+<div class="phpcode"><code><span class="html">i tried to find a way to create BIG multidimensional-arrays. but the notes below only show the usage of it, or the creation of small arrays like $matrix=array('birne', 'apfel', 'beere');<br /><br />for an online game, i use a big array (50x80) elements.<br />it's no fun, to write the declaration of it in the ordinary way.<br /><br />here's my solution, to create an 2d-array, filled for example with raising numbers.<br /><br /><span class="default">&lt;?php<br />$matrix</span><span class="keyword">=array();<br /></span><span class="default">$sx</span><span class="keyword">=</span><span class="default">30</span><span class="keyword">;<br /></span><span class="default">$sy</span><span class="keyword">=</span><span class="default">40</span><span class="keyword">;<br /></span><span class="default">$i</span><span class="keyword">=</span><span class="default">1</span><span class="keyword">;<br />for (</span><span class="default">$y</span><span class="keyword">=</span><span class="default">0</span><span class="keyword">; </span><span class="default">$y</span><span class="keyword">&lt;</span><span class="default">$sy</span><span class="keyword">; </span><span class="default">$y</span><span class="keyword">++)<br />{<br />    </span><span class="default">array_push</span><span class="keyword">(</span><span class="default">$matrix</span><span class="keyword">,array());<br />    for (</span><span class="default">$x</span><span class="keyword">=</span><span class="default">0</span><span class="keyword">; </span><span class="default">$x</span><span class="keyword">&lt;</span><span class="default">$sx</span><span class="keyword">; </span><span class="default">$x</span><span class="keyword">++)<br />    {<br />        </span><span class="default">array_push</span><span class="keyword">(</span><span class="default">$matrix</span><span class="keyword">[</span><span class="default">$y</span><span class="keyword">],array());<br />        </span><span class="default">$matrix</span><span class="keyword">[</span><span class="default">$x</span><span class="keyword">][</span><span class="default">$y</span><span class="keyword">]=</span><span class="default">$i</span><span class="keyword">;<br />        </span><span class="default">$i</span><span class="keyword">++;<br />    }<br />}<br /></span><span class="default">?&gt;<br /></span><br />if there is a better way, plz send an email. i always want to learn more php!</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="26226">  <div class="votes">
+    <div id="Vu26226">
+    <a href="https://www.php.net/manual/vote-note.php?id=26226&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd26226">
+    <a href="https://www.php.net/manual/vote-note.php?id=26226&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V26226" title="38% like this...">
+    -5
+    </div>
+  </div>
+  <a href="#26226" class="name">
+  <strong class="user"><em>mads at __nospam__westermann dot dk</em></strong></a><a class="genanchor" href="#26226"> &para;</a><div class="date" title="2002-10-23 07:39"><strong>21 years ago</strong></div>
+  <div class="text" id="Hcom26226">
+<div class="phpcode"><code><span class="html">In PHP 4.2.3 (and maybe earlier versions) arrays with numeric indexes may be initialized to start at a specific index and then automatically increment the index. This will save you having to write the index in front of every element for arrays that are not zero-based. <br /><br />The code:<br /><br /><span class="default">&lt;?php<br />                  $a </span><span class="keyword">= array<br />        (<br />            </span><span class="default">21    </span><span class="keyword">=&gt; </span><span class="default">1</span><span class="keyword">,<br />            </span><span class="default">2</span><span class="keyword">,<br />            </span><span class="default">3</span><span class="keyword">,<br />        );<br />    print </span><span class="string">'&lt;pre&gt;'</span><span class="keyword">;<br />    </span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">);<br />    print </span><span class="string">'&lt;/pre&gt;'</span><span class="keyword">;<br /></span><span class="default">?&gt;<br /></span><br />will print:<br /><br /><span class="default">&lt;?php<br /></span><span class="keyword">Array<br />(<br />    [</span><span class="default">21</span><span class="keyword">] =&gt; </span><span class="default">1<br />    </span><span class="keyword">[</span><span class="default">22</span><span class="keyword">] =&gt; </span><span class="default">2<br />    </span><span class="keyword">[</span><span class="default">23</span><span class="keyword">] =&gt; </span><span class="default">3<br /></span><span class="keyword">)<br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="53411">  <div class="votes">
+    <div id="Vu53411">
+    <a href="https://www.php.net/manual/vote-note.php?id=53411&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd53411">
+    <a href="https://www.php.net/manual/vote-note.php?id=53411&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V53411" title="35% like this...">
+    -6
+    </div>
+  </div>
+  <a href="#53411" class="name">
+  <strong class="user"><em>matthiasDELETETHIS at ansorgs dot de</em></strong></a><a class="genanchor" href="#53411"> &para;</a><div class="date" title="2005-05-31 02:52"><strong>19 years ago</strong></div>
+  <div class="text" id="Hcom53411">
+<div class="phpcode"><code><span class="html">How to use array() to create an array of references rather than of copies? (Especially needed when dealing with objects.) I played around somewhat and found a solution: place &amp; before the parameters of array() that shall be references. My PHP version is 4.3.10.<br /><br />Demonstration:<br /><br /><span class="default">&lt;?php<br />$ref1 </span><span class="keyword">= </span><span class="string">'unchanged'</span><span class="keyword">;<br /></span><span class="default">$ref2 </span><span class="keyword">= &amp; </span><span class="default">$ref1</span><span class="keyword">;<br /><br /></span><span class="default">$array_of_copies </span><span class="keyword">= array(</span><span class="default">$ref1</span><span class="keyword">, </span><span class="default">$ref2</span><span class="keyword">);<br /></span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$array_of_copies</span><span class="keyword">); </span><span class="comment">// prints: Array ( [0] =&gt; unchanged [1] =&gt; unchanged ) <br /></span><span class="default">$array_of_copies</span><span class="keyword">[</span><span class="default">0</span><span class="keyword">] = </span><span class="string">'changed'</span><span class="keyword">; </span><span class="comment">// $ref1 = 'changed'; is not equivalent, as it was _copied_ to the array<br /></span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$array_of_copies</span><span class="keyword">); </span><span class="comment">// prints: Array ( [0] =&gt; changed [1] =&gt; unchanged ) <br /><br /></span><span class="default">$array_of_refs </span><span class="keyword">= array(&amp; </span><span class="default">$ref1</span><span class="keyword">, &amp; </span><span class="default">$ref2</span><span class="keyword">); </span><span class="comment">// the difference: place &amp; before arguments<br /></span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$array_of_refs</span><span class="keyword">); </span><span class="comment">// prints: Array ( [0] =&gt; unchanged [1] =&gt; unchanged ) <br /></span><span class="default">$array_of_refs</span><span class="keyword">[</span><span class="default">0</span><span class="keyword">] = </span><span class="string">'changed'</span><span class="keyword">; </span><span class="comment">// $ref1 = 'changed'; is equivalent as $array_of_refs[0] references $ref1<br /></span><span class="default">print_r</span><span class="keyword">(</span><span class="default">$array_of_refs</span><span class="keyword">, </span><span class="default">true</span><span class="keyword">); </span><span class="comment">// prints: Array ( [0] =&gt; changed [1] =&gt; changed ) <br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="35495">  <div class="votes">
+    <div id="Vu35495">
+    <a href="https://www.php.net/manual/vote-note.php?id=35495&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd35495">
+    <a href="https://www.php.net/manual/vote-note.php?id=35495&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V35495" title="35% like this...">
+    -8
+    </div>
+  </div>
+  <a href="#35495" class="name">
+  <strong class="user"><em>TCross1 at hotmail dot com</em></strong></a><a class="genanchor" href="#35495"> &para;</a><div class="date" title="2003-09-03 12:38"><strong>20 years ago</strong></div>
+  <div class="text" id="Hcom35495">
+<div class="phpcode"><code><span class="html">here is the sort of "textbook" way to output the contents of an array which avoids using foreach() and allows you to index &amp; iterate through the array as you see fit:<br /><br /><span class="default">&lt;?php<br /><br />$arrayName </span><span class="keyword">= array(</span><span class="string">"apples"</span><span class="keyword">, </span><span class="string">"bananas"</span><span class="keyword">, </span><span class="string">"oranges"</span><span class="keyword">, </span><span class="string">"pears"</span><span class="keyword">);<br /></span><span class="default">$arrayLength </span><span class="keyword">= </span><span class="default">count</span><span class="keyword">(</span><span class="default">$arrayName</span><span class="keyword">);<br /><br />for (</span><span class="default">$i </span><span class="keyword">= </span><span class="default">0</span><span class="keyword">; </span><span class="default">$i </span><span class="keyword">&lt; </span><span class="default">$arrayLength</span><span class="keyword">; </span><span class="default">$i</span><span class="keyword">++){<br />    echo </span><span class="string">"arrayName at[" </span><span class="keyword">. </span><span class="default">$i </span><span class="keyword">. </span><span class="string">"] is: [" </span><span class="keyword">.</span><span class="default">$arrayName</span><span class="keyword">[</span><span class="default">$i</span><span class="keyword">] . </span><span class="string">"]&lt;br&gt;\n"</span><span class="keyword">;<br />}<br /><br /></span><span class="default">?&gt;<br /></span><br />enjoy!<br /><br />-tim</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="113367">  <div class="votes">
+    <div id="Vu113367">
+    <a href="https://www.php.net/manual/vote-note.php?id=113367&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd113367">
+    <a href="https://www.php.net/manual/vote-note.php?id=113367&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V113367" title="33% like this...">
+    -7
+    </div>
+  </div>
+  <a href="#113367" class="name">
+  <strong class="user"><em>sergei dot solomonov at gmail dot com</em></strong></a><a class="genanchor" href="#113367"> &para;</a><div class="date" title="2013-10-02 08:53"><strong>10 years ago</strong></div>
+  <div class="text" id="Hcom113367">
+<div class="phpcode"><code><span class="html">Consider:<br />file inc1.php<br />-------------<br /><span class="default">&lt;?php<br /></span><span class="keyword">return </span><span class="string">'key'</span><span class="keyword">;<br /><br /></span><span class="default">file inc2</span><span class="keyword">.</span><span class="default">php<br /></span><span class="keyword">-------------<br />&lt;?</span><span class="default">php<br /></span><span class="keyword">return </span><span class="string">'value'</span><span class="keyword">;<br /><br /></span><span class="default">Test</span><span class="keyword">:<br />&lt;?</span><span class="default">php<br />$a </span><span class="keyword">= [<br />    include </span><span class="string">'inc1.php' </span><span class="keyword">=&gt; include </span><span class="string">'inc2.php'<br /></span><span class="keyword">];<br /></span><span class="default">var_dump</span><span class="keyword">(</span><span class="default">$a</span><span class="keyword">);<br /><br /></span><span class="comment">/* It works!!!<br />array(1) {<br />  'key' =&gt;<br />  string(5) "value"<br />}<br />*/</span></span></code></div>
+  </div>
+ </div>
+  <div class="note" id="91272">  <div class="votes">
+    <div id="Vu91272">
+    <a href="https://www.php.net/manual/vote-note.php?id=91272&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd91272">
+    <a href="https://www.php.net/manual/vote-note.php?id=91272&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V91272" title="32% like this...">
+    -11
+    </div>
+  </div>
+  <a href="#91272" class="name">
+  <strong class="user"><em>kamil at navikam dot pl</em></strong></a><a class="genanchor" href="#91272"> &para;</a><div class="date" title="2009-06-03 03:42"><strong>15 years ago</strong></div>
+  <div class="text" id="Hcom91272">
+<div class="phpcode"><code><span class="html">Easy function to unarray an array :-)<br />It will make $array['something'] =&gt; $something.<br />Usefull for making code more clear.<br /><br />example of use:<br />&lt;?<br />function unarray($row) {<br />    foreach($row as $key =&gt; $value) {<br />        global $$key;<br />        $$key = $value;<br />    }<br />}<br /><br />$sql = mysql_query("SELECT * FROM `pracownicy`");<br />while ($row = mysql_fetch_assoc($sql)) {<br />    unarray($row);<br />    echo $idpracownika.'&lt;br&gt;'; //instead of $row['idpracownika']<br />}<br />?&gt;</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="13059">  <div class="votes">
+    <div id="Vu13059">
+    <a href="https://www.php.net/manual/vote-note.php?id=13059&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd13059">
+    <a href="https://www.php.net/manual/vote-note.php?id=13059&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V13059" title="32% like this...">
+    -9
+    </div>
+  </div>
+  <a href="#13059" class="name">
+  <strong class="user"><em>joshua dot e at usa dot net</em></strong></a><a class="genanchor" href="#13059"> &para;</a><div class="date" title="2001-05-24 11:12"><strong>23 years ago</strong></div>
+  <div class="text" id="Hcom13059">
+<div class="phpcode"><code><span class="html">Here's a cool tip for working with associative arrays- <br />Here's what I was trying to accomplish: <br /><br />I wanted to hit a DB, and load the results into an associative array, since I only had key/value pairs returned. I loaded them into an array, because I wanted to manipulate the data further after the DB select, but I didn't want to hit the DB more than necessary. <br /><br />Here's how I did it: <br /><br /><span class="default">&lt;?php<br /></span><span class="comment">//assume db connectivity<br />//load it all into the associative array<br /></span><span class="default">$sql </span><span class="keyword">= </span><span class="string">"SELECT key,value FROM table"</span><span class="keyword">;<br /></span><span class="default">$result </span><span class="keyword">= </span><span class="default">mysql_query</span><span class="keyword">(</span><span class="default">$sql</span><span class="keyword">);<br />while(</span><span class="default">$row </span><span class="keyword">= </span><span class="default">mysql_fetch_row</span><span class="keyword">(</span><span class="default">$result</span><span class="keyword">)) {<br /></span><span class="default">$myArray</span><span class="keyword">[</span><span class="default">$row</span><span class="keyword">[</span><span class="default">0</span><span class="keyword">]] = </span><span class="default">$row</span><span class="keyword">[</span><span class="default">1</span><span class="keyword">];<br />}<br /></span><span class="comment">//now we expand it<br /></span><span class="keyword">while(list(</span><span class="default">$key</span><span class="keyword">,</span><span class="default">$value</span><span class="keyword">) = </span><span class="default">each</span><span class="keyword">(</span><span class="default">$myArray</span><span class="keyword">)) {<br />echo </span><span class="string">"</span><span class="default">$key</span><span class="string"> : </span><span class="default">$value</span><span class="string">"</span><span class="keyword">;<br />} <br /></span><span class="default">?&gt;<br /></span><br />I found this to be super efficient, and extremely cool.</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="116786">  <div class="votes">
+    <div id="Vu116786">
+    <a href="https://www.php.net/manual/vote-note.php?id=116786&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd116786">
+    <a href="https://www.php.net/manual/vote-note.php?id=116786&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V116786" title="26% like this...">
+    -7
+    </div>
+  </div>
+  <a href="#116786" class="name">
+  <strong class="user"><em>dave at wp dot pl</em></strong></a><a class="genanchor" href="#116786"> &para;</a><div class="date" title="2015-02-27 03:55"><strong>9 years ago</strong></div>
+  <div class="text" id="Hcom116786">
+<div class="phpcode"><code><span class="html">The code bellow:<br /><br />$var_name='var';<br />$var=array(0,1,2,3,4);<br />echo $$var_name[2]; <br /><br />prints NOTHING instead 2.</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="81050">  <div class="votes">
+    <div id="Vu81050">
+    <a href="https://www.php.net/manual/vote-note.php?id=81050&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd81050">
+    <a href="https://www.php.net/manual/vote-note.php?id=81050&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V81050" title="27% like this...">
+    -13
+    </div>
+  </div>
+  <a href="#81050" class="name">
+  <strong class="user"><em>sebasg37 at gmail dot com</em></strong></a><a class="genanchor" href="#81050"> &para;</a><div class="date" title="2008-02-12 11:32"><strong>16 years ago</strong></div>
+  <div class="text" id="Hcom81050">
+<div class="phpcode"><code><span class="html">Recursive function similar to print_r for describing anidated arrays in html &lt;ol&gt;. Maybe it's useful for someone.<br /><br /><span class="default">&lt;?php<br /></span><span class="keyword">function </span><span class="default">describeAnidatedArray</span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">)<br />{<br />    </span><span class="default">$buf </span><span class="keyword">= </span><span class="string">''</span><span class="keyword">;<br />    foreach(</span><span class="default">$array </span><span class="keyword">as </span><span class="default">$key </span><span class="keyword">=&gt; </span><span class="default">$value</span><span class="keyword">)<br />    {<br />        if(</span><span class="default">is_array</span><span class="keyword">(</span><span class="default">$value</span><span class="keyword">))<br />        {<br />            </span><span class="default">$buf </span><span class="keyword">.= </span><span class="string">'&lt;ol&gt;' </span><span class="keyword">. </span><span class="default">describeAnidatedArray</span><span class="keyword">(</span><span class="default">$value</span><span class="keyword">) . </span><span class="string">'&lt;/ol&gt;'</span><span class="keyword">;<br />        }<br />        else<br />            </span><span class="default">$buf </span><span class="keyword">.= </span><span class="string">"&lt;li&gt;</span><span class="default">$value</span><span class="string">&lt;/li&gt;"</span><span class="keyword">;<br />    }<br />    return </span><span class="default">$buf</span><span class="keyword">;<br />}<br /><br /></span><span class="comment">// Example: <br /></span><span class="default">$array </span><span class="keyword">= array(</span><span class="string">"a"</span><span class="keyword">, </span><span class="string">"b"</span><span class="keyword">, </span><span class="string">"c"</span><span class="keyword">, array(</span><span class="string">"1"</span><span class="keyword">, </span><span class="string">"2"</span><span class="keyword">, array(</span><span class="string">"A"</span><span class="keyword">, </span><span class="string">"B"</span><span class="keyword">)), array(</span><span class="string">"3"</span><span class="keyword">, </span><span class="string">"4"</span><span class="keyword">), </span><span class="string">"d"</span><span class="keyword">);<br /><br />echo </span><span class="default">describeAnidatedArray</span><span class="keyword">(</span><span class="default">$array</span><span class="keyword">);<br /></span><span class="default">?&gt;<br /></span><br />output:<br /><br /># a<br /># b<br /># c<br /><br />   1. 1<br />   2. 2<br />         1. A<br />         2. B<br /><br />   1. 3<br />   2. 4<br /><br /># d</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="23441">  <div class="votes">
+    <div id="Vu23441">
+    <a href="https://www.php.net/manual/vote-note.php?id=23441&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd23441">
+    <a href="https://www.php.net/manual/vote-note.php?id=23441&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V23441" title="26% like this...">
+    -12
+    </div>
+  </div>
+  <a href="#23441" class="name">
+  <strong class="user"><em>John</em></strong></a><a class="genanchor" href="#23441"> &para;</a><div class="date" title="2002-07-18 11:48"><strong>22 years ago</strong></div>
+  <div class="text" id="Hcom23441">
+<div class="phpcode"><code><span class="html">Be careful not to create an array on top of an already existing variable:<br /><br /><span class="default">&lt;?php<br />$name </span><span class="keyword">= </span><span class="string">"John"</span><span class="keyword">;<br /></span><span class="default">$name</span><span class="keyword">[</span><span class="string">'last'</span><span class="keyword">] = </span><span class="string">"Doe"</span><span class="keyword">; <br /></span><span class="default">?&gt;<br /></span><br />$name becomes "Dohn" since 'last' evaluates to the 0th position of $name.<br />Same is true for multi-arrays.</span></code></div>
+  </div>
+ </div>
+  <div class="note" id="48906">  <div class="votes">
+    <div id="Vu48906">
+    <a href="https://www.php.net/manual/vote-note.php?id=48906&amp;page=function.array&amp;vote=up" title="Vote up!" class="usernotes-voteu">up</a>
+    </div>
+    <div id="Vd48906">
+    <a href="https://www.php.net/manual/vote-note.php?id=48906&amp;page=function.array&amp;vote=down" title="Vote down!" class="usernotes-voted">down</a>
+    </div>
+    <div class="tally" id="V48906" title="26% like this...">
+    -16
+    </div>
+  </div>
+  <a href="#48906" class="name">
+  <strong class="user"><em>phpm at nreynolds dot me dot uk</em></strong></a><a class="genanchor" href="#48906"> &para;</a><div class="date" title="2005-01-11 08:24"><strong>19 years ago</strong></div>
+  <div class="text" id="Hcom48906">
+<div class="phpcode"><code><span class="html">This helper function creates a multi-dimensional array. For example, creating a three dimensional array measuring 10x20x30: <span class="default">&lt;?php $my_array </span><span class="keyword">= </span><span class="default">multi_dim</span><span class="keyword">(</span><span class="default">10</span><span class="keyword">, </span><span class="default">20</span><span class="keyword">, </span><span class="default">30</span><span class="keyword">); </span><span class="default">?&gt;<br /></span><br /><span class="default">&lt;?php<br /><br /></span><span class="keyword">function </span><span class="default">multi_dim</span><span class="keyword">()<br />{    <br />    </span><span class="default">$fill_value </span><span class="keyword">= </span><span class="default">null</span><span class="keyword">;<br />    <br />    for (</span><span class="default">$arg_index </span><span class="keyword">= </span><span class="default">func_num_args</span><span class="keyword">() - </span><span class="default">1</span><span class="keyword">; </span><span class="default">$arg_index </span><span class="keyword">&gt;= </span><span class="default">0</span><span class="keyword">; </span><span class="default">$arg_index</span><span class="keyword">--) {<br />        </span><span class="default">$dim_size </span><span class="keyword">= </span><span class="default">func_get_arg</span><span class="keyword">(</span><span class="default">$arg_index</span><span class="keyword">);<br />        </span><span class="default">$fill_value </span><span class="keyword">= </span><span class="default">array_fill</span><span class="keyword">(</span><span class="default">0</span><span class="keyword">, </span><span class="default">$dim_size</span><span class="keyword">, </span><span class="default">$fill_value</span><span class="keyword">);<br />    }<br />    <br />    return </span><span class="default">$fill_value</span><span class="keyword">;<br />}<br /><br /></span><span class="default">?&gt;</span></span></code></div>
+  </div>
+ </div></div>
+<div class="foot"><a href="https://www.php.net/manual/add-note.php?sect=function.array&amp;redirect=https://www.php.net/manual/en/function.array.php">＋<small>add a note</small></a></div>
+</section>    </section><!-- layout-content -->
+        <aside class="layout-menu">
+
+        <ul class="parent-menu-list">
+                                    <li>
+                <a href="ref.array.php">Array Functions</a>
+
+                                    <ul class="child-menu-list">
+
+                                                <li class="current">
+                            <a href="function.array.php" title="array">array</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-change-key-case.php" title="array_​change_​key_​case">array_&#8203;change_&#8203;key_&#8203;case</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-chunk.php" title="array_​chunk">array_&#8203;chunk</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-column.php" title="array_​column">array_&#8203;column</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-combine.php" title="array_​combine">array_&#8203;combine</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-count-values.php" title="array_​count_​values">array_&#8203;count_&#8203;values</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-diff.php" title="array_​diff">array_&#8203;diff</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-diff-assoc.php" title="array_​diff_​assoc">array_&#8203;diff_&#8203;assoc</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-diff-key.php" title="array_​diff_​key">array_&#8203;diff_&#8203;key</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-diff-uassoc.php" title="array_​diff_​uassoc">array_&#8203;diff_&#8203;uassoc</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-diff-ukey.php" title="array_​diff_​ukey">array_&#8203;diff_&#8203;ukey</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-fill.php" title="array_​fill">array_&#8203;fill</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-fill-keys.php" title="array_​fill_​keys">array_&#8203;fill_&#8203;keys</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-filter.php" title="array_​filter">array_&#8203;filter</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-flip.php" title="array_​flip">array_&#8203;flip</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-intersect.php" title="array_​intersect">array_&#8203;intersect</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-intersect-assoc.php" title="array_​intersect_​assoc">array_&#8203;intersect_&#8203;assoc</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-intersect-key.php" title="array_​intersect_​key">array_&#8203;intersect_&#8203;key</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-intersect-uassoc.php" title="array_​intersect_​uassoc">array_&#8203;intersect_&#8203;uassoc</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-intersect-ukey.php" title="array_​intersect_​ukey">array_&#8203;intersect_&#8203;ukey</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-is-list.php" title="array_​is_​list">array_&#8203;is_&#8203;list</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-key-exists.php" title="array_​key_​exists">array_&#8203;key_&#8203;exists</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-key-first.php" title="array_​key_​first">array_&#8203;key_&#8203;first</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-key-last.php" title="array_​key_​last">array_&#8203;key_&#8203;last</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-keys.php" title="array_​keys">array_&#8203;keys</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-map.php" title="array_​map">array_&#8203;map</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-merge.php" title="array_​merge">array_&#8203;merge</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-merge-recursive.php" title="array_​merge_​recursive">array_&#8203;merge_&#8203;recursive</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-multisort.php" title="array_​multisort">array_&#8203;multisort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-pad.php" title="array_​pad">array_&#8203;pad</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-pop.php" title="array_​pop">array_&#8203;pop</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-product.php" title="array_​product">array_&#8203;product</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-push.php" title="array_​push">array_&#8203;push</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-rand.php" title="array_​rand">array_&#8203;rand</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-reduce.php" title="array_​reduce">array_&#8203;reduce</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-replace.php" title="array_​replace">array_&#8203;replace</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-replace-recursive.php" title="array_​replace_​recursive">array_&#8203;replace_&#8203;recursive</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-reverse.php" title="array_​reverse">array_&#8203;reverse</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-search.php" title="array_​search">array_&#8203;search</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-shift.php" title="array_​shift">array_&#8203;shift</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-slice.php" title="array_​slice">array_&#8203;slice</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-splice.php" title="array_​splice">array_&#8203;splice</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-sum.php" title="array_​sum">array_&#8203;sum</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-udiff.php" title="array_​udiff">array_&#8203;udiff</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-udiff-assoc.php" title="array_​udiff_​assoc">array_&#8203;udiff_&#8203;assoc</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-udiff-uassoc.php" title="array_​udiff_​uassoc">array_&#8203;udiff_&#8203;uassoc</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-uintersect.php" title="array_​uintersect">array_&#8203;uintersect</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-uintersect-assoc.php" title="array_​uintersect_​assoc">array_&#8203;uintersect_&#8203;assoc</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-uintersect-uassoc.php" title="array_​uintersect_​uassoc">array_&#8203;uintersect_&#8203;uassoc</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-unique.php" title="array_​unique">array_&#8203;unique</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-unshift.php" title="array_​unshift">array_&#8203;unshift</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-values.php" title="array_​values">array_&#8203;values</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-walk.php" title="array_​walk">array_&#8203;walk</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.array-walk-recursive.php" title="array_​walk_​recursive">array_&#8203;walk_&#8203;recursive</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.arsort.php" title="arsort">arsort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.asort.php" title="asort">asort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.compact.php" title="compact">compact</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.count.php" title="count">count</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.current.php" title="current">current</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.end.php" title="end">end</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.extract.php" title="extract">extract</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.in-array.php" title="in_​array">in_&#8203;array</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.key.php" title="key">key</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.key-exists.php" title="key_​exists">key_&#8203;exists</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.krsort.php" title="krsort">krsort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.ksort.php" title="ksort">ksort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.list.php" title="list">list</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.natcasesort.php" title="natcasesort">natcasesort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.natsort.php" title="natsort">natsort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.next.php" title="next">next</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.pos.php" title="pos">pos</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.prev.php" title="prev">prev</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.range.php" title="range">range</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.reset.php" title="reset">reset</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.rsort.php" title="rsort">rsort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.shuffle.php" title="shuffle">shuffle</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.sizeof.php" title="sizeof">sizeof</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.sort.php" title="sort">sort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.uasort.php" title="uasort">uasort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.uksort.php" title="uksort">uksort</a>
+                        </li>
+                                                <li class="">
+                            <a href="function.usort.php" title="usort">usort</a>
+                        </li>
+                        
+                    </ul>
+                
+            </li>
+                        
+                        <li>
+                <span class="header">Deprecated</span>
+                <ul class="child-menu-list">
+                                    <li class="">
+                        <a href="function.each.php" title="each">each</a>
+                    </li>
+                                </ul>
+            </li>
+                    </ul>
+    </aside>
+
+
+  </div><!-- layout -->
+
+  <footer>
+    <div class="container footer-content">
+      <div class="row-fluid">
+      <ul class="footmenu">
+        <li><a href="copyright.php">Copyright &copy; 2001-2024 The PHP Documentation Group</a></li>
+        <li><a href="https://www.php.net/my.php">My PHP.net</a></li>
+        <li><a href="https://www.php.net/contact.php">Contact</a></li>
+        <li><a href="https://www.php.net/sites.php">Other PHP.net sites</a></li>
+        <li><a href="https://www.php.net/privacy.php">Privacy policy</a></li>
+      </ul>
+      </div>
+    </div>
+  </footer>
+
+    
+ <!-- External and third party libraries. -->
+ <script src="../../../code.jquery.com/jquery-3.6.0.min.js" crossorigin="anonymous"></script>
+<script src="../../cached.php%3Ft%3D1707321815%26f%3D/js/ext/hogan-3.0.2.min.js"></script>
+<script src="../../cached.php%3Ft%3D1723177202%26f%3D/js/ext/typeahead.jquery.min.js"></script>
+<script src="../../cached.php%3Ft%3D1723177202%26f%3D/js/ext/FuzzySearch.min.js"></script>
+<script src="../../cached.php%3Ft%3D1707321815%26f%3D/js/ext/mousetrap.min.js"></script>
+<script src="../../cached.php%3Ft%3D1707321815%26f%3D/js/ext/jquery.scrollTo.min.js"></script>
+<script src="../../cached.php%3Ft%3D1723177202%26f%3D/js/search.js"></script>
+<script src="../../cached.php%3Ft%3D1707321815%26f%3D/js/common.js"></script>
+
+<a id="toTop" href="javascript:;"><span id="toTopHover"></span><img width="40" height="40" alt="To Top" src="../../images/to-top%402x.png"></a>
+
+</body>
+</html>
