@@ -36,6 +36,7 @@ impl Sessions {
     pub async fn put(&self, id: String, history: History) {
         let mut stored = self.stored.lock().await;
 
+        stored.retain(|(existing, _)| existing != &id);
         stored.push_back((id, history));
         while stored.len() > self.cap {
             stored.pop_front();
@@ -88,6 +89,10 @@ mod tests {
         let laptop = sessions.take("laptop").await;
 
         assert!(!contents(&laptop).contains(&"from the phone".to_string()));
+        assert!(
+            contents(&sessions.take("phone").await).contains(&"from the phone".to_string()),
+            "the phone's own history did not survive"
+        );
     }
 
     #[tokio::test]
