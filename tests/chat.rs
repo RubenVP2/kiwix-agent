@@ -234,6 +234,34 @@ async fn an_unreachable_llama_server_is_an_error_not_an_empty_answer() {
 }
 
 #[tokio::test]
+async fn a_mid_stream_error_frame_is_an_error_not_a_truncated_answer() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"BGP is"}}]}"#,
+                r#"{"error":{"message":"context length exceeded"}}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let result = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await;
+
+    let message = result
+        .err()
+        .expect("the error frame fails the call")
+        .to_string();
+
+    assert!(message.contains("context length exceeded"), "{message}");
+}
+
+#[tokio::test]
 async fn a_non_success_status_is_an_error() {
     let mock = MockServer::start().await;
     Mock::given(method("POST"))

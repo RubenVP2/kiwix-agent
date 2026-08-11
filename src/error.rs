@@ -8,6 +8,9 @@ pub enum KiwixError {
     #[error("invalid URL: {0}")]
     Url(#[from] url::ParseError),
 
+    #[error("llama-server reported: {message}")]
+    Model { message: String },
+
     // The `<detail>` elements are the part that says why.
     #[error("Kiwix returned HTTP {status}: {message}")]
     Api {

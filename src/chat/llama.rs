@@ -33,6 +33,14 @@ pub struct Llama {
 struct Chunk {
     #[serde(default)]
     choices: Vec<Choice>,
+    #[serde(default)]
+    error: Option<ChunkError>,
+}
+
+#[derive(Deserialize)]
+struct ChunkError {
+    #[serde(default)]
+    message: String,
 }
 
 #[derive(Deserialize)]
@@ -128,6 +136,12 @@ impl Llama {
                 let Ok(chunk) = serde_json::from_str::<Chunk>(payload) else {
                     continue;
                 };
+
+                if let Some(failure) = chunk.error {
+                    return Err(KiwixError::Model {
+                        message: failure.message,
+                    });
+                }
 
                 for choice in chunk.choices {
                     if let Some(text) = choice.delta.content
