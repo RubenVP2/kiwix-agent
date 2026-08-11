@@ -5,8 +5,10 @@ use url::Url;
 use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use kiwix_mcp_server::chat::history::History;
 use kiwix_mcp_server::chat::llama::Llama;
 use kiwix_mcp_server::chat::tools;
+use kiwix_mcp_server::chat::{Chat, Update};
 use kiwix_mcp_server::{Config, KiwixServer};
 
 const SEARCH_XML: &str = include_str!("fixtures/search_php_array.xml");
@@ -129,6 +131,13 @@ fn llama_for(mock: &MockServer) -> Llama {
     Llama::new(&base, Duration::from_secs(5)).expect("client builds")
 }
 
+fn unreachable_url() -> Url {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds an ephemeral port");
+    let port = listener.local_addr().expect("a local address").port();
+    drop(listener);
+    Url::parse(&format!("http://127.0.0.1:{port}")).expect("a valid URL")
+}
+
 async fn drain(rx: &mut tokio::sync::mpsc::Receiver<String>) -> String {
     let mut text = String::new();
     while let Ok(token) = rx.try_recv() {
@@ -221,9 +230,7 @@ async fn the_request_carries_the_tools_streaming_and_a_model_field() {
 
 #[tokio::test]
 async fn an_unreachable_llama_server_is_an_error_not_an_empty_answer() {
-    let mock = MockServer::start().await;
-    let llama = llama_for(&mock);
-    drop(mock);
+    let llama = Llama::new(&unreachable_url(), Duration::from_secs(5)).expect("client builds");
 
     let (tx, _rx) = tokio::sync::mpsc::channel(64);
     let result = llama
@@ -276,4 +283,230 @@ async fn a_non_success_status_is_an_error() {
         .await;
 
     assert!(result.is_err());
+}
+
+async fn collect(rx: &mut tokio::sync::mpsc::Receiver<Update>) -> Vec<Update> {
+    let mut updates = Vec::new();
+    while let Some(update) = rx.recv().await {
+        updates.push(update);
+    }
+    updates
+}
+
+fn answer_text(updates: &[Update]) -> String {
+    updates
+        .iter()
+        .filter_map(|update| match update {
+            Update::Token(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn tools_called(updates: &[Update]) -> Vec<&str> {
+    updates
+        .iter()
+        .filter_map(|update| match update {
+            Update::Tool { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn chat_for(kiwix: &MockServer, llama: &MockServer, rounds: u32) -> Chat {
+    let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
+    let llama_url = Url::parse(&llama.uri()).expect("a valid URL");
+    Chat::new(&Config::new(kiwix_url), &llama_url, rounds).expect("the chat builds")
+}
+
+#[tokio::test]
+async fn a_question_answered_without_tools_streams_straight_through() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"four"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat_for(&kiwix, &llama, 4)
+        .answer(&mut history, "two plus two".to_string(), tx)
+        .await;
+    let updates = collect(&mut rx).await;
+
+    assert_eq!(answer_text(&updates), "four");
+    assert!(tools_called(&updates).is_empty());
+    assert!(matches!(updates.last(), Some(Update::Done)));
+}
+
+#[tokio::test]
+async fn a_tool_call_is_executed_and_its_result_returns_to_the_model() {
+    let kiwix = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(SEARCH_XML, "application/xml; charset=utf-8"),
+        )
+        .mount(&kiwix)
+        .await;
+
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_string_contains("Search results for"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"a PHP array"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"search_articles","arguments":"{\"query\":\"php array\"}"}}]}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat_for(&kiwix, &llama, 4)
+        .answer(&mut history, "what is a php array".to_string(), tx)
+        .await;
+    let updates = collect(&mut rx).await;
+
+    assert_eq!(tools_called(&updates), ["search_articles"]);
+    assert_eq!(answer_text(&updates), "a PHP array");
+}
+
+#[tokio::test]
+async fn a_model_that_only_calls_tools_is_cut_off_at_the_round_ceiling() {
+    let kiwix = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(SEARCH_XML, "application/xml; charset=utf-8"),
+        )
+        .mount(&kiwix)
+        .await;
+
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"search_articles","arguments":"{\"query\":\"loop\"}"}}]}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat_for(&kiwix, &llama, 2)
+        .answer(&mut history, "spin forever".to_string(), tx)
+        .await;
+    let updates = collect(&mut rx).await;
+
+    assert_eq!(tools_called(&updates).len(), 2);
+    assert!(matches!(updates.last(), Some(Update::Done)));
+    assert!(
+        answer_text(&updates).to_lowercase().contains("could not"),
+        "{}",
+        answer_text(&updates)
+    );
+}
+
+#[tokio::test]
+async fn an_unreachable_llama_server_fails_the_answer_with_a_reason() {
+    let kiwix = MockServer::start().await;
+    let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
+    let chat = Chat::new(&Config::new(kiwix_url), &unreachable_url(), 4).expect("the chat builds");
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat.answer(&mut history, "anything".to_string(), tx).await;
+    let updates = collect(&mut rx).await;
+
+    assert!(
+        matches!(updates.last(), Some(Update::Failed(reason)) if reason.contains("llama")),
+        "{:?}",
+        updates.len()
+    );
+}
+
+#[tokio::test]
+async fn a_browser_that_disconnects_stops_the_generation() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"one"}}]}"#,
+                r#"{"choices":[{"delta":{"content":" two"}}]}"#,
+                r#"{"choices":[{"delta":{"content":" three"}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+
+    let (tx, rx) = tokio::sync::mpsc::channel(1);
+    drop(rx);
+    let mut history = History::new(6_000);
+
+    chat_for(&kiwix, &llama, 4)
+        .answer(&mut history, "count".to_string(), tx)
+        .await;
+
+    let contents: Vec<String> = history
+        .messages("sys")
+        .into_iter()
+        .map(|message| message["content"].as_str().unwrap_or_default().to_string())
+        .collect();
+
+    assert!(contents.contains(&"count".to_string()));
+    assert!(
+        !contents.iter().any(|text| text.contains("one two three")),
+        "the generation was not cut short: {contents:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_question_and_the_answer_land_in_the_history() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"an answer"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat_for(&kiwix, &llama, 4)
+        .answer(&mut history, "a question".to_string(), tx)
+        .await;
+
+    let contents: Vec<String> = history
+        .messages("sys")
+        .into_iter()
+        .map(|message| message["content"].as_str().unwrap_or_default().to_string())
+        .collect();
+
+    assert!(contents.contains(&"a question".to_string()));
+    assert!(contents.contains(&"an answer".to_string()));
 }
