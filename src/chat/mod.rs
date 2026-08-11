@@ -60,19 +60,19 @@ impl Chat {
             while let Some(token) = sink.recv().await {
                 answer.push_str(&token);
                 if forward.send(Update::Token(token)).await.is_err() {
-                    break;
+                    return None;
                 }
             }
-            answer
+            Some(answer)
         });
 
         let outcome = self.rounds(history, &tokens, &updates).await;
         drop(tokens);
-        let streamed = pump.await.unwrap_or_default();
+        let streamed = pump.await.ok().flatten();
 
         match outcome {
             Ok(()) => {
-                if !streamed.is_empty() {
+                if let Some(streamed) = streamed.filter(|text| !text.is_empty()) {
                     history.push(Turn::Assistant(streamed));
                 }
                 let _ = updates.send(Update::Done).await;

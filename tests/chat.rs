@@ -475,11 +475,7 @@ async fn a_browser_that_disconnects_stops_the_generation() {
         .map(|message| message["content"].as_str().unwrap_or_default().to_string())
         .collect();
 
-    assert!(contents.contains(&"count".to_string()));
-    assert!(
-        !contents.iter().any(|text| text.contains("one two three")),
-        "the generation was not cut short: {contents:?}"
-    );
+    assert_eq!(contents, ["sys", "count"]);
 }
 
 #[tokio::test]
