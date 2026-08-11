@@ -1,25 +1,43 @@
 # Kiwix MCP server
 
 An MCP server that reads offline Wikipedia, and any other ZIM archive, out of a local
-[Kiwix](https://www.kiwix.org/) server.
+[Kiwix](https://www.kiwix.org/) server, over stdio for any MCP client or through a built-in
+browser chat page.
+
+## The stack
+
+Both modes are one piece of a fully offline stack meant to run on a Raspberry Pi Zero 2W:
+`kiwix-serve` holds the ZIM archives, this binary is the MCP layer in the middle, and a small
+local LLM sits on top. Nothing leaves the device.
+
+```mermaid
+flowchart LR
+    phone["Phone / laptop"] -->|HTTP| chat
+    subgraph pi["Raspberry Pi Zero 2W"]
+        chat["kiwix-mcp-server chat"]
+        llama["llama-server"]
+        kiwix["kiwix-serve"]
+        chat -->|"/v1/chat/completions"| llama
+        chat -->|"/search /catalog /raw"| kiwix
+        kiwix --> zim[("ZIM archives")]
+    end
+```
+
+The binary itself needs no separate runtime (no Python, no Node), but chat mode needs
+`llama-server` running alongside it.
 
 ## Why
 
 The goal is to hand a small local LLM a usable grip on the Kiwix HTTP API. A tiny model should not
 have to assemble URLs, remember that the search parameter is `pageLength`, or parse an OPDS Atom
-feed. It gets three tools instead, and the server does the rest.
-
-This is one piece of a fully offline stack meant to run on a Raspberry Pi Zero 2W: `kiwix-serve`
-holds the ZIM archives, this binary sits in the middle as the MCP layer, and a tiny LLM sits on top.
-Nothing leaves the device. The server itself speaks JSON-RPC over stdio and HTTP to Kiwix, and needs
-no other runtime.
+feed. It gets three tools instead (see [Tools](#tools)), and the server does the rest.
 
 Endpoints and parameters follow the
 [official kiwix-serve HTTP API](https://kiwix-tools.readthedocs.io/en/latest/kiwix-serve.html#http-api).
 
 ## Prerequisites
 
-A running `kiwix-serve` with at least one ZIM file.
+A running `kiwix-serve` with at least one ZIM file, for both modes:
 
 ```bash
 brew install kiwix-tools          # macOS
@@ -29,7 +47,82 @@ curl -LO https://download.kiwix.org/zim/wikipedia/wikipedia_en_climate-change_mi
 kiwix-serve --port=8080 wikipedia_en_climate-change_mini_2026-07.zim
 ```
 
-## Build and run
+Chat mode additionally needs a running `llama-server` ([llama.cpp](https://github.com/ggml-org/llama.cpp))
+with a model whose chat template supports tool calls, started with `--jinja` so it uses that
+template. Qwen2.5-Instruct GGUF builds ship one that works:
+
+```bash
+llama-server --jinja -m qwen2.5-instruct.gguf --port 8081
+```
+
+## Chat mode
+
+`kiwix-mcp-server chat` serves one HTML page. A browser posts a question and reads back the
+answer as it's generated:
+
+```mermaid
+flowchart TD
+    q["Question"] --> post["POST /v1/chat/completions<br/>3 tool schemas, stream"]
+    post --> branch{"Model returns"}
+    branch -->|text| stream["Stream tokens to the browser"]
+    stream --> done["Done"]
+    branch -->|tool call| guard{"Round ceiling reached?"}
+    guard -->|yes| cut["Stop, return what we have"]
+    guard -->|no| run["Call the tool in-process"]
+    run --> feed["Append the result, within budget"]
+    feed --> post
+```
+
+```bash
+kiwix-mcp-server chat                             # serves on 0.0.0.0:9000
+kiwix-mcp-server chat --listen 127.0.0.1:9000     # local-only
+```
+
+| Flag | Environment variable | Default |
+| --- | --- | --- |
+| `--llama-url` | `LLAMA_URL` | `http://localhost:8081` |
+| `--listen` | `KIWIX_LISTEN` | `0.0.0.0:9000` |
+| `--context-chars` | `KIWIX_CONTEXT_CHARS` | `6000` |
+| `--max-tool-rounds` | `KIWIX_MAX_TOOL_ROUNDS` | `4` |
+| `--max-concurrent` | `KIWIX_MAX_CONCURRENT` | `1` |
+| `--max-queued` | `KIWIX_MAX_QUEUED` | `4` |
+
+It also takes `--kiwix-url`, `--timeout-secs` and `--max-article-chars`, covered under
+[MCP stdio mode](#mcp-stdio-mode) below; only the article cap's default changes, from `10000` to
+`2000`, so one article slice doesn't eat a small model's whole context.
+
+`--listen` defaults to `0.0.0.0:9000`, and the page has no login and no API key: anyone who can
+reach that address can ask it questions. That's fine on a home LAN behind a router; pass
+`--listen 127.0.0.1:9000` if you want it reachable only from the device itself.
+
+A browser posts `{"session", "message"}` to `/chat` (capped at 8 KB) and reads back
+`text/event-stream` events: `{"queued": N}` while waiting for a free slot, `{"tool": name,
+"arguments": ...}` when the model calls a tool, `{"token": "..."}` per generated token, then
+`{"done": true}` or `{"error": "..."}`. Each browser keeps its own conversation (up to 8 at a
+time), trimmed to `--context-chars`: oldest tool results dropped first, then oldest turns. A
+question that needs more than `--max-tool-rounds` rounds of tool calls is cut off with a "try a
+narrower question" message instead of looping forever, and one past `--max-queued` already
+waiting for a free slot among `--max-concurrent` is refused outright rather than queued
+indefinitely.
+
+## MCP stdio mode
+
+The original mode: JSON-RPC over stdio for Claude Desktop or any other MCP client, one process per
+client, no networking involved.
+
+```mermaid
+flowchart LR
+    subgraph modes["One binary, two modes"]
+        direction TB
+        bare["kiwix-mcp-server<br/>stdio MCP server"]
+        chat["kiwix-mcp-server chat<br/>web page + tool loop"]
+    end
+    client["Claude Desktop<br/>or any MCP client"] -->|JSON-RPC over stdio| bare
+    browser["Any browser on the LAN"] -->|HTTP| chat
+    bare --> tools["search_articles · get_article · list_books"]
+    chat --> tools
+    tools --> kiwix["kiwix-serve"]
+```
 
 ```bash
 cargo build --release             # binary at target/release/kiwix-mcp-server
@@ -46,27 +139,10 @@ kiwix-mcp-server --kiwix-url http://nas.local:80
 
 `--kiwix-url` has to be an `http://` URL. The binary carries no TLS, since kiwix-serve runs on the
 same device, so an `https://` base URL is refused at startup rather than failing on every request.
+The same rule applies to `--llama-url` in chat mode.
 
 Logs go to stderr, stdout carries the JSON-RPC stream. `RUST_LOG=debug` prints every outgoing
 Kiwix URL; anything else is off.
-
-## Footprint
-
-The Pi Zero 2W has 512 MB of RAM and boots off an SD card, so the build is tuned for size and idle
-memory rather than throughput:
-
-- `opt-level = "s"` with fat LTO, one codegen unit, `panic = "abort"` and symbols stripped.
-  html5ever alone is built `-O3`: it parses every article, and the exception costs 16 KB of
-  binary.
-- A current-thread tokio runtime. The server talks to one MCP client over stdio, so a worker pool
-  sized to the core count would only cost thread stacks.
-- reqwest without TLS, HTTP/2 or charset decoding, which keeps rustls and its bundled crypto
-  library out of the tree. Bodies are streamed and decoded as UTF-8, which is all kiwix-serve emits.
-- The binary parses its own arguments and writes its own log lines instead of pulling in clap and
-  tracing-subscriber.
-
-That comes to a 2.5 MB binary holding around 2.7 MB resident across two threads while idle, measured
-on aarch64 macOS rather than on the Pi itself.
 
 Client configuration:
 
@@ -107,6 +183,9 @@ fetching a cloud metadata endpoint or an intranet page and reading the reply bac
 obey the same rule: kiwix-serve may redirect within itself, a book root to its main page for
 instance, but the request stops at any `Location` header that points off the configured origin.
 
+Chat mode calls these same three tools in-process, over the same guardrails: there's no separate
+HTTP hop between the two.
+
 ## How it talks to Kiwix
 
 Search reads `/search?...&format=xml` as the OpenSearch feed it is, rather than scraping the HTML
@@ -116,6 +195,29 @@ restarts with other ZIMs, and without the cache the recovery text after a refuse
 search would re-download megabytes of XML. The plain `/catalog` endpoint does not exist, and the
 UUID it would be tempting to use is rejected by `books.name`. Articles come from the public `/raw/<book>/content/<path>` and are
 rendered through an html5ever DOM.
+
+## Footprint
+
+The Pi Zero 2W has 512 MB of RAM and boots off an SD card, so the build is tuned for size and idle
+memory rather than throughput:
+
+- `opt-level = "s"` with fat LTO, one codegen unit, `panic = "abort"` and symbols stripped.
+  html5ever alone is built `-O3`: it parses every article, and the exception costs 16 KB of
+  binary.
+- A current-thread tokio runtime. The server talks to one MCP client over stdio, so a worker pool
+  sized to the core count would only cost thread stacks.
+- reqwest without TLS, HTTP/2 or charset decoding, which keeps rustls and its bundled crypto
+  library out of the tree. Bodies are streamed and decoded as UTF-8, which is all kiwix-serve emits.
+- The binary parses its own arguments and writes its own log lines instead of pulling in clap and
+  tracing-subscriber.
+
+Measured on an arm64 macOS development machine, not the Pi itself, since target triple, libc and
+linker differences make cross-platform figures unreliable:
+
+- **Release binary: 2,640,640 bytes**, adding chat mode on top of an already-optimized ~2.4 MB
+  stdio-only build.
+- **Idle RSS: 2,800 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
+  2,976 KB after serving one page request.
 
 ## Tests
 
