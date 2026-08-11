@@ -3,7 +3,9 @@ use std::time::Duration;
 use rmcp::{ServiceExt, transport::stdio};
 use url::Url;
 
-use kiwix_mcp_server::config::{DEFAULT_KIWIX_URL, DEFAULT_MAX_ARTICLE_CHARS, DEFAULT_TIMEOUT_SECS};
+use kiwix_mcp_server::config::{
+    DEFAULT_KIWIX_URL, DEFAULT_MAX_ARTICLE_CHARS, DEFAULT_TIMEOUT_SECS,
+};
 use kiwix_mcp_server::{Config, KiwixServer, log_info};
 
 // Debug only under test: the release binary has no use for the formatting code.
@@ -277,7 +279,10 @@ mod tests {
     fn defaults_the_article_cap_and_rejects_zero() {
         use kiwix_mcp_server::config::DEFAULT_MAX_ARTICLE_CHARS;
 
-        assert_eq!(run(&[]).unwrap().max_article_chars, DEFAULT_MAX_ARTICLE_CHARS);
+        assert_eq!(
+            run(&[]).unwrap().max_article_chars,
+            DEFAULT_MAX_ARTICLE_CHARS
+        );
         assert!(
             run(&["--max-article-chars", "0"])
                 .unwrap_err()

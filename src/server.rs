@@ -65,7 +65,11 @@ impl KiwixServer {
              matches with title, URL and snippet; pass a result's URL to get_article. `book` \
              must be a Name from list_books (like `wikipedia_en_100`), not the dated name that \
              appears inside result URLs.",
-        annotations(title = "Search articles", read_only_hint = true, idempotent_hint = true)
+        annotations(
+            title = "Search articles",
+            read_only_hint = true,
+            idempotent_hint = true
+        )
     )]
     pub async fn search_articles(
         &self,
@@ -120,11 +124,7 @@ impl KiwixServer {
                     offset,
                     self.max_article_chars,
                 )),
-                Ok(body) => succeeded(format::format_article(
-                    body,
-                    offset,
-                    self.max_article_chars,
-                )),
+                Ok(body) => succeeded(format::format_article(body, offset, self.max_article_chars)),
                 // No request was made: the arguments did not name a fetchable article.
                 Err(ArticleError::Resolve(err)) => failed(err.to_string()),
                 Err(ArticleError::Kiwix(err)) => failed(
@@ -238,7 +238,10 @@ mod tests {
     #[test]
     fn get_article_schema_names_all_three_arguments() {
         let tools = KiwixServer::tool_router().list_all();
-        let get_article = tools.iter().find(|tool| tool.name == "get_article").unwrap();
+        let get_article = tools
+            .iter()
+            .find(|tool| tool.name == "get_article")
+            .unwrap();
 
         let schema = serde_json::to_string(&get_article.input_schema).unwrap();
         for property in ["url", "book", "offset"] {

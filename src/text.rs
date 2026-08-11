@@ -46,7 +46,10 @@ mod tests {
         assert!(!starts_with_ignore_ascii_case("htt", "http://"));
         assert!(ends_with_ignore_ascii_case("application/atom+XML", "+xml"));
         assert!(!ends_with_ignore_ascii_case("xml", "+xml"));
-        assert!(contains_ignore_ascii_case(b"<!DOCTYPE HTML>", b"<!doctype html"));
+        assert!(contains_ignore_ascii_case(
+            b"<!DOCTYPE HTML>",
+            b"<!doctype html"
+        ));
         assert!(!contains_ignore_ascii_case(b"plain text", b"<html"));
     }
 

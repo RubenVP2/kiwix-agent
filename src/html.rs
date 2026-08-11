@@ -99,7 +99,10 @@ fn first_text(document: &Html, selector: &Selector) -> Option<String> {
 
 // Node ids are collected first because `select` borrows the tree immutably.
 fn prune(document: &mut Html, selector: &Selector) {
-    let doomed: Vec<_> = document.select(selector).map(|element| element.id()).collect();
+    let doomed: Vec<_> = document
+        .select(selector)
+        .map(|element| element.id())
+        .collect();
 
     for id in doomed {
         // Detaching an ancestor first leaves descendants parentless; `detach` is a no-op for those.
