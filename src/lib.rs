@@ -8,6 +8,7 @@ pub mod log;
 pub mod server;
 pub mod text;
 pub mod units;
+pub mod web;
 
 pub use config::Config;
 pub use error::KiwixError;
