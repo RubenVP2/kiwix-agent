@@ -1,7 +1,11 @@
+use std::time::Duration;
+
+use serde_json::json;
 use url::Url;
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use kiwix_mcp_server::chat::llama::Llama;
 use kiwix_mcp_server::chat::tools;
 use kiwix_mcp_server::{Config, KiwixServer};
 
@@ -107,4 +111,141 @@ async fn dispatch_names_the_real_tools_when_the_model_invents_one() {
 
     assert!(text.contains("read_wikipedia"), "{text}");
     assert!(text.contains("search_articles"), "{text}");
+}
+
+fn sse(chunks: &[&str]) -> String {
+    let mut body = String::new();
+    for chunk in chunks {
+        body.push_str("data: ");
+        body.push_str(chunk);
+        body.push_str("\n\n");
+    }
+    body.push_str("data: [DONE]\n\n");
+    body
+}
+
+fn llama_for(mock: &MockServer) -> Llama {
+    let base = Url::parse(&mock.uri()).expect("mock server exposes a valid URL");
+    Llama::new(&base, Duration::from_secs(5)).expect("client builds")
+}
+
+async fn drain(rx: &mut tokio::sync::mpsc::Receiver<String>) -> String {
+    let mut text = String::new();
+    while let Ok(token) = rx.try_recv() {
+        text.push_str(&token);
+    }
+    text
+}
+
+#[tokio::test]
+async fn content_deltas_reach_the_token_channel_and_the_completion() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"BGP"}}]}"#,
+                r#"{"choices":[{"delta":{"content":" is"}}]}"#,
+                r#"{"choices":[{"delta":{"content":" routing"}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    assert_eq!(completion.content, "BGP is routing");
+    assert!(completion.tool_calls.is_empty());
+    assert_eq!(drain(&mut rx).await, "BGP is routing");
+}
+
+#[tokio::test]
+async fn fragmented_tool_call_arguments_are_reassembled() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"search_articles","arguments":"{\"que"}}]}}]}"#,
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ry\":\"BGP\"}"}}]}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    assert_eq!(completion.tool_calls.len(), 1);
+    assert_eq!(completion.tool_calls[0].name, "search_articles");
+    assert_eq!(completion.tool_calls[0].arguments, r#"{"query":"BGP"}"#);
+}
+
+#[tokio::test]
+async fn the_request_carries_the_tools_streaming_and_a_model_field() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_string_contains("\"stream\":true"))
+        .and(body_string_contains("\"tool_choice\":\"auto\""))
+        .and(body_string_contains("\"model\":\"local\""))
+        .and(body_string_contains("search_articles"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"ok"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(
+            &[json!({"role": "user", "content": "hi"})],
+            &tools::tool_schemas(),
+            &tx,
+        )
+        .await
+        .expect("the stream completes");
+
+    assert_eq!(completion.content, "ok");
+}
+
+#[tokio::test]
+async fn an_unreachable_llama_server_is_an_error_not_an_empty_answer() {
+    let mock = MockServer::start().await;
+    let llama = llama_for(&mock);
+    drop(mock);
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let result = llama
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await;
+
+    assert!(result.is_err());
+}
+
+#[tokio::test]
+async fn a_non_success_status_is_an_error() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(500).set_body_string("model not loaded"))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let result = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await;
+
+    assert!(result.is_err());
 }
