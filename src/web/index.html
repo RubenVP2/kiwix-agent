@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiwix</title>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+#log { margin-bottom: 5rem; }
+.turn { margin: 0 0 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.you { font-weight: 600; }
+.tool { opacity: .6; font-size: .875rem; }
+.wait { opacity: .6; font-style: italic; }
+.fail { color: #c00; }
+form { position: fixed; inset: auto 0 0; display: flex; gap: .5rem;
+       padding: .75rem; background: Canvas; border-top: 1px solid;
+       max-width: 40rem; margin: 0 auto; }
+input { flex: 1; min-width: 0; padding: .5rem; font: inherit; }
+button { padding: .5rem 1rem; font: inherit; }
+</style>
+</head>
+<body>
+<main><div id="log"></div></main>
+<form id="ask">
+  <input id="q" autocomplete="off" placeholder="Ask something" required>
+  <button>Send</button>
+</form>
+<script>
+const log = document.getElementById('log');
+const form = document.getElementById('ask');
+const q = document.getElementById('q');
+let session = localStorage.getItem('session');
+if (!session) { session = crypto.randomUUID(); localStorage.setItem('session', session); }
+
+function line(cls, text) {
+  const p = document.createElement('p');
+  p.className = 'turn ' + cls;
+  p.textContent = text;
+  log.appendChild(p);
+  p.scrollIntoView({ block: 'end' });
+  return p;
+}
+
+form.onsubmit = async (event) => {
+  event.preventDefault();
+  const message = q.value.trim();
+  if (!message) return;
+  q.value = '';
+  q.disabled = true;
+  line('you', message);
+  let answer = null;
+
+  try {
+    const response = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ session, message }),
+    });
+    if (!response.ok) throw new Error('server said ' + response.status);
+
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let cut;
+      while ((cut = buffer.indexOf('\n')) >= 0) {
+        const raw = buffer.slice(0, cut).trim();
+        buffer = buffer.slice(cut + 1);
+        if (!raw.startsWith('data:')) continue;
+        const event = JSON.parse(raw.slice(5));
+        if (event.queued !== undefined) line('wait', 'waiting, position ' + event.queued);
+        if (event.tool) line('tool', 'calling ' + event.tool);
+        if (event.token !== undefined) {
+          if (!answer) answer = line('', '');
+          answer.textContent += event.token;
+        }
+        if (event.error) line('fail', event.error);
+      }
+    }
+  } catch (err) {
+    line('fail', String(err));
+  } finally {
+    q.disabled = false;
+    q.focus();
+  }
+};
+</script>
+</body>
+</html>
