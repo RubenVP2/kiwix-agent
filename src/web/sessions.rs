@@ -132,4 +132,20 @@ mod tests {
 
         assert!(contents(&first).contains(&"again".to_string()));
     }
+
+    #[tokio::test]
+    async fn a_second_put_replaces_rather_than_duplicates_a_session() {
+        let sessions = Sessions::new(8, 6_000);
+
+        let mut first = sessions.take("phone").await;
+        first.push(Turn::User("stale".to_string()));
+        sessions.put("phone".to_string(), first).await;
+
+        let mut second = sessions.take("phone").await;
+        second.push(Turn::User("current".to_string()));
+        sessions.put("phone".to_string(), second).await;
+        sessions.put("phone".to_string(), History::new(6_000)).await;
+
+        assert_eq!(contents(&sessions.take("phone").await), ["sys"]);
+    }
 }
