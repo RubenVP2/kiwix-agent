@@ -14,6 +14,22 @@ pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 // One article page ≈ 2,500 tokens: enough to read from, small enough for a small context window.
 pub const DEFAULT_MAX_ARTICLE_CHARS: usize = 10_000;
 
+pub const DEFAULT_LLAMA_URL: &str = "http://localhost:8081";
+
+pub const DEFAULT_LISTEN: &str = "0.0.0.0:9000";
+
+pub const DEFAULT_CONTEXT_CHARS: usize = 6_000;
+
+pub const DEFAULT_MAX_TOOL_ROUNDS: u32 = 4;
+
+pub const DEFAULT_MAX_CONCURRENT: usize = 1;
+
+pub const DEFAULT_MAX_QUEUED: usize = 4;
+
+pub const CHAT_MAX_ARTICLE_CHARS: usize = 2_000;
+
+pub const MAX_SESSIONS: usize = 8;
+
 // Must be an origin: every request is built from an absolute path, which drops any base path.
 #[derive(Debug, Clone)]
 pub struct Config {
