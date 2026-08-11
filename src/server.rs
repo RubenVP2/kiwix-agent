@@ -50,7 +50,7 @@ pub struct KiwixServer {
     tool_router: ToolRouter<Self>,
 }
 
-#[tool_router]
+#[tool_router(vis = "pub(crate)")]
 impl KiwixServer {
     pub fn new(config: &Config) -> Result<Self, KiwixError> {
         Ok(Self {
