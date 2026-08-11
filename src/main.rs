@@ -4,11 +4,13 @@ use std::time::Duration;
 use rmcp::{ServiceExt, transport::stdio};
 use url::Url;
 
+use kiwix_mcp_server::chat::Chat;
 use kiwix_mcp_server::config::{
     CHAT_MAX_ARTICLE_CHARS, DEFAULT_CONTEXT_CHARS, DEFAULT_KIWIX_URL, DEFAULT_LISTEN,
     DEFAULT_LLAMA_URL, DEFAULT_MAX_ARTICLE_CHARS, DEFAULT_MAX_CONCURRENT, DEFAULT_MAX_QUEUED,
     DEFAULT_MAX_TOOL_ROUNDS, DEFAULT_TIMEOUT_SECS,
 };
+use kiwix_mcp_server::web::WebConfig;
 use kiwix_mcp_server::{Config, KiwixServer, log_info};
 
 // Debug only under test: the release binary has no use for the formatting code.
@@ -20,7 +22,6 @@ struct Options {
 }
 
 #[cfg_attr(test, derive(Debug))]
-#[allow(dead_code)]
 struct ChatOptions {
     kiwix: Options,
     llama_url: Url,
@@ -33,7 +34,6 @@ struct ChatOptions {
 
 enum Action {
     Run(Options),
-    #[allow(dead_code)]
     Chat(ChatOptions),
     Help,
     Version,
@@ -239,9 +239,18 @@ async fn main() {
 
     let options = match parse(&argv, |name| std::env::var(name).ok()) {
         Ok(Action::Run(options)) => options,
-        Ok(Action::Chat(_)) => {
-            eprintln!("error: chat mode is not wired up yet");
-            std::process::exit(2);
+        Ok(Action::Chat(options)) => {
+            kiwix_mcp_server::log::init_from_env();
+
+            let config = Config::new(options.kiwix.kiwix_url.clone())
+                .with_timeout(options.kiwix.timeout)
+                .with_max_article_chars(options.kiwix.max_article_chars);
+
+            if let Err(err) = chat(&config, &options).await {
+                eprintln!("error: {err}");
+                std::process::exit(1);
+            }
+            return;
         }
         Ok(Action::Help) => return print!("{}", help()),
         Ok(Action::Version) => return println!("kiwix-mcp-server {}", env!("CARGO_PKG_VERSION")),
@@ -274,6 +283,23 @@ async fn serve(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
         .waiting()
         .await?;
     Ok(())
+}
+
+async fn chat(config: &Config, options: &ChatOptions) -> Result<(), Box<dyn std::error::Error>> {
+    let chat = Chat::new(config, &options.llama_url, options.max_tool_rounds)?;
+    let web = WebConfig {
+        listen: options.listen,
+        max_concurrent: options.max_concurrent,
+        max_queued: options.max_queued,
+        context_chars: options.context_chars,
+    };
+
+    log_info!(
+        "reading from {}, asking {}",
+        config.base_url,
+        options.llama_url
+    );
+    kiwix_mcp_server::web::serve(web, chat).await
 }
 
 #[cfg(test)]
