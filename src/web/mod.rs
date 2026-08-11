@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
-use http_body_util::{BodyExt, Full, StreamBody};
+use http_body_util::{BodyExt, Full, Limited, StreamBody};
 use hyper::body::Frame;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
@@ -83,7 +83,7 @@ pub async fn route<B>(
 ) -> Result<Response<BoxBody<Bytes, Infallible>>, Infallible>
 where
     B: hyper::body::Body<Data = Bytes> + Send + 'static,
-    B::Error: std::fmt::Display,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
     let response = match (request.method(), request.uri().path()) {
         (&Method::GET, "/") => page(),
@@ -116,15 +116,13 @@ fn fixed(text: &str) -> BoxBody<Bytes, Infallible> {
 async fn ask<B>(state: Arc<State>, request: Request<B>) -> Response<BoxBody<Bytes, Infallible>>
 where
     B: hyper::body::Body<Data = Bytes> + Send + 'static,
-    B::Error: std::fmt::Display,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    let Ok(collected) = request.into_body().collect().await else {
-        return status(StatusCode::BAD_REQUEST, "could not read the request body");
+    let limited = Limited::new(request.into_body(), MAX_QUESTION_BYTES);
+    let Ok(collected) = limited.collect().await else {
+        return status(StatusCode::PAYLOAD_TOO_LARGE, "question too long");
     };
     let bytes = collected.to_bytes();
-    if bytes.len() > MAX_QUESTION_BYTES {
-        return status(StatusCode::PAYLOAD_TOO_LARGE, "question too long");
-    }
     let Ok(ask) = serde_json::from_slice::<Ask>(&bytes) else {
         return status(
             StatusCode::BAD_REQUEST,

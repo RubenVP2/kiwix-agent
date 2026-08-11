@@ -144,6 +144,21 @@ async fn a_malformed_body_is_a_400() {
 }
 
 #[tokio::test]
+async fn an_oversized_body_is_refused_before_it_is_buffered() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+    let state = state_for(&kiwix, &llama).await;
+
+    let body = "x".repeat(64 * 1024);
+
+    let response = route(state, post(&body))
+        .await
+        .expect("route is infallible");
+
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
 async fn an_unreachable_llama_server_streams_an_error_event() {
     let kiwix = MockServer::start().await;
     let llama = MockServer::start().await;
