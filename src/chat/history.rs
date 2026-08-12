@@ -1,6 +1,10 @@
 use serde_json::{Value, json};
 
-pub const DROPPED: &str = "(result dropped to stay within the context window)";
+pub const DROPPED_MARKER: &str = "was too large for the context window";
+
+pub fn dropped(name: &str) -> String {
+    format!("(the {name} result {DROPPED_MARKER}; narrow the query or lower `limit`)")
+}
 
 pub enum Turn {
     User(String),
@@ -63,17 +67,18 @@ impl History {
             if self.total() <= self.budget {
                 return;
             }
-            let Turn::Tool { content, .. } = &self.turns[index] else {
+            let Turn::Tool { name, content } = &self.turns[index] else {
                 continue;
             };
-            if content == DROPPED {
+            if content.contains(DROPPED_MARKER) {
                 continue;
             }
-            if index == last && self.total() - content.len() + DROPPED.len() > self.budget {
+            let replacement = dropped(name);
+            if index == last && self.total() - content.len() + replacement.len() > self.budget {
                 continue;
             }
             if let Turn::Tool { content, .. } = &mut self.turns[index] {
-                *content = DROPPED.to_string();
+                *content = replacement;
             }
         }
 
@@ -132,12 +137,16 @@ mod tests {
         });
         history.push(Turn::Assistant("a routing protocol".to_string()));
 
-        assert!(!contents(&history).iter().any(|text| text == DROPPED));
+        assert!(
+            !contents(&history)
+                .iter()
+                .any(|text| text.contains(DROPPED_MARKER))
+        );
     }
 
     #[test]
     fn the_oldest_tool_result_is_dropped_first() {
-        let mut history = History::new(300);
+        let mut history = History::new(350);
         history.push(Turn::User("first".to_string()));
         history.push(Turn::Tool {
             name: "get_article".to_string(),
@@ -151,7 +160,11 @@ mod tests {
 
         let contents = contents(&history);
 
-        assert!(contents.contains(&DROPPED.to_string()));
+        assert!(
+            contents
+                .iter()
+                .any(|text| text.contains(DROPPED_MARKER) && text.contains("get_article"))
+        );
         assert!(contents.iter().any(|text| text.starts_with("bbb")));
         assert!(!contents.iter().any(|text| text.starts_with("aaa")));
     }
