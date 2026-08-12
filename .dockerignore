@@ -1,0 +1,13 @@
+target/
+.git/
+.worktrees/
+docs/
+zim/
+tests/
+README.md
+LICENSE
+Dockerfile
+compose.yaml
+.dockerignore
+.gitignore
+.env

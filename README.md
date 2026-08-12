@@ -55,6 +55,55 @@ template. Qwen2.5-Instruct GGUF builds ship one that works:
 llama-server --jinja -m qwen2.5-instruct.gguf --port 8081
 ```
 
+## Local Docker stack
+
+`compose.yaml` runs the whole diagram above on a development machine: `kiwix-serve`, `llama-server`
+and `kiwix-agent chat`, each in its own container, reachable by service name. It replaces the two
+prerequisites above when the Pi isn't at hand. Both images are multi-arch, so an arm64 host runs the
+stack without emulation.
+
+```bash
+mkdir -p zim && curl -L --output-dir zim -O \
+  https://download.kiwix.org/zim/wikipedia/wikipedia_en_climate-change_mini_2026-07.zim
+docker compose up -d --build
+docker compose logs -f llama   # the first start pulls ~400 MB of weights
+```
+
+Then open `http://localhost:9000`. `zim/` is mounted read-only: the host writes the archives and the
+container only reads them, which is also the only arrangement that works, since the image runs as uid
+1001 and cannot write to a bind mount owned by the host user. `ZIM_FILE` picks which archive in
+`zim/` to serve, and defaults to that mini Wikipedia.
+
+The three containers are capped to the 512 MB of a Pi Zero 2W, 400 for the model and 64 and 48 for
+the rest. A `.env` file next to `compose.yaml` overrides any of it:
+
+| Variable | Default | Sets |
+| --- | --- | --- |
+| `LLAMA_MEM` | `400m` | memory cap on llama-server |
+| `KIWIX_MEM` | `64m` | memory cap on kiwix-serve |
+| `AGENT_MEM` | `48m` | memory cap on kiwix-agent |
+| `LLAMA_CPUS` | `4` | cores for llama-server, matching the Pi |
+| `LLAMA_CTX` | `2048` | context window |
+| `LLAMA_MODEL` | `Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M` | model pulled from Hugging Face |
+| `AGENT_BIND` | `127.0.0.1` | address the chat page is published on |
+
+MCP stdio mode runs from the same image:
+
+```bash
+docker compose run --rm -T agent mcp
+```
+
+A container on macOS has no access to Metal, so llama.cpp falls back to CPU, and the figures under
+[Footprint](#footprint) are not measurable across a Linux VM. The memory caps have a subtler limit:
+they say what fits without saying what missing costs. Qwen2.5-0.5B-Instruct at Q4_K_M is a 469 MB file
+in a 400 MB cgroup, so it spends the whole run against its ceiling, 109,067 hits against the limit and
+six million file refaults, yet it is never OOM-killed and still answers at 16 tokens per second. The
+host absorbs those misses in a cache the Pi does not have behind its SD card. Raise `LLAMA_MEM` if the
+ceiling gets in the way of a session.
+
+The chat page still has no login. `AGENT_BIND=0.0.0.0` publishes it on the LAN to test from a phone,
+under the same caveat as `--listen` below.
+
 ## Chat mode
 
 `kiwix-agent chat` serves one HTML page. A browser posts a question and reads back the
