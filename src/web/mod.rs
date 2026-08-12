@@ -60,7 +60,7 @@ impl State {
 pub async fn serve(config: WebConfig, chat: Chat) -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(config.listen).await?;
     let state = Arc::new(State::new(chat, &config));
-    log_info!("Kiwix chat on http://{}", listener.local_addr()?);
+    log_info!("kiwix-agent chat on http://{}", listener.local_addr()?);
 
     loop {
         let (stream, _) = match listener.accept().await {

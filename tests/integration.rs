@@ -6,9 +6,9 @@ use url::Url;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use kiwix_mcp_server::config::MAX_BODY_BYTES;
-use kiwix_mcp_server::server::{GetArticleArgs, SearchArticlesArgs};
-use kiwix_mcp_server::{Config, KiwixServer};
+use kiwix_agent::config::MAX_BODY_BYTES;
+use kiwix_agent::server::{GetArticleArgs, SearchArticlesArgs};
+use kiwix_agent::{Config, KiwixServer};
 
 const SEARCH_XML: &str = include_str!("fixtures/search_php_array.xml");
 const CATALOG_XML: &str = include_str!("fixtures/catalog_entries.xml");

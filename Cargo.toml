@@ -1,17 +1,17 @@
 [package]
-name = "kiwix-mcp-server"
+name = "kiwix-agent"
 version = "1.0.0"
 edition = "2024"
 rust-version = "1.88"
-description = "MCP server for accessing offline Wikipedia and other content through Kiwix"
+description = "Offline Wikipedia and other ZIM content for a local model, over MCP stdio or a built-in chat page"
 license = "MIT"
 
 [lib]
-name = "kiwix_mcp_server"
+name = "kiwix_agent"
 path = "src/lib.rs"
 
 [[bin]]
-name = "kiwix-mcp-server"
+name = "kiwix-agent"
 path = "src/main.rs"
 
 [dependencies]

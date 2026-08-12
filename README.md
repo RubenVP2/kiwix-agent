@@ -1,20 +1,20 @@
-# Kiwix MCP server
+# kiwix-agent
 
-An MCP server that reads offline Wikipedia, and any other ZIM archive, out of a local
-[Kiwix](https://www.kiwix.org/) server, over stdio for any MCP client or through a built-in
-browser chat page.
+One binary that reads offline Wikipedia, and any other ZIM archive, out of a local
+[Kiwix](https://www.kiwix.org/) server. `kiwix-agent mcp` speaks MCP over stdio to any client;
+`kiwix-agent chat` serves a browser chat page driven by a local LLM.
 
 ## The stack
 
 Both modes are one piece of a fully offline stack meant to run on a Raspberry Pi Zero 2W:
-`kiwix-serve` holds the ZIM archives, this binary is the MCP layer in the middle, and a small
-local LLM sits on top. Nothing leaves the device.
+`kiwix-serve` holds the ZIM archives, this binary turns them into three tools, and a small local
+LLM sits on top. Nothing leaves the device.
 
 ```mermaid
 flowchart LR
     phone["Phone / laptop"] -->|HTTP| chat
     subgraph pi["Raspberry Pi Zero 2W"]
-        chat["kiwix-mcp-server chat"]
+        chat["kiwix-agent chat"]
         llama["llama-server"]
         kiwix["kiwix-serve"]
         chat -->|"/v1/chat/completions"| llama
@@ -30,7 +30,7 @@ The binary itself needs no separate runtime (no Python, no Node), but chat mode 
 
 The goal is to hand a small local LLM a usable grip on the Kiwix HTTP API. A tiny model should not
 have to assemble URLs, remember that the search parameter is `pageLength`, or parse an OPDS Atom
-feed. It gets three tools instead (see [Tools](#tools)), and the server does the rest.
+feed. It gets three tools instead (see [Tools](#tools)), and this binary does the rest.
 
 Endpoints and parameters follow the
 [official kiwix-serve HTTP API](https://kiwix-tools.readthedocs.io/en/latest/kiwix-serve.html#http-api).
@@ -57,7 +57,7 @@ llama-server --jinja -m qwen2.5-instruct.gguf --port 8081
 
 ## Chat mode
 
-`kiwix-mcp-server chat` serves one HTML page. A browser posts a question and reads back the
+`kiwix-agent chat` serves one HTML page. A browser posts a question and reads back the
 answer as it's generated:
 
 ```mermaid
@@ -74,8 +74,8 @@ flowchart TD
 ```
 
 ```bash
-kiwix-mcp-server chat                             # serves on 0.0.0.0:9000
-kiwix-mcp-server chat --listen 127.0.0.1:9000     # local-only
+kiwix-agent chat                             # serves on 0.0.0.0:9000
+kiwix-agent chat --listen 127.0.0.1:9000     # local-only
 ```
 
 | Flag | Environment variable | Default |
@@ -114,21 +114,21 @@ involved.
 flowchart LR
     subgraph modes["One binary, two modes"]
         direction TB
-        bare["kiwix-mcp-server<br/>stdio MCP server"]
-        chat["kiwix-mcp-server chat<br/>web page + tool loop"]
+        mcp["kiwix-agent mcp<br/>stdio MCP server"]
+        chat["kiwix-agent chat<br/>web page + tool loop"]
     end
-    client["Any MCP client"] -->|JSON-RPC over stdio| bare
+    client["Any MCP client"] -->|JSON-RPC over stdio| mcp
     browser["Any browser on the LAN"] -->|HTTP| chat
-    bare --> tools["search_articles · get_article · list_books"]
+    mcp --> tools["search_articles · get_article · list_books"]
     chat --> tools
     tools --> kiwix["kiwix-serve"]
 ```
 
 ```bash
-cargo build --release             # binary at target/release/kiwix-mcp-server
+cargo build --release             # binary at target/release/kiwix-agent
 
-kiwix-mcp-server                                  # talks to http://localhost:8080
-kiwix-mcp-server --kiwix-url http://nas.local:80
+kiwix-agent mcp                                  # talks to http://localhost:8080
+kiwix-agent mcp --kiwix-url http://nas.local:80
 ```
 
 | Flag | Environment variable | Default |
@@ -149,13 +149,15 @@ Client configuration:
 ```json
 {
   "mcpServers": {
-    "kiwix-mcp-server": {
-      "command": "/path/to/target/release/kiwix-mcp-server",
-      "args": ["--kiwix-url", "http://localhost:8080"]
+    "kiwix-agent": {
+      "command": "/path/to/target/release/kiwix-agent",
+      "args": ["mcp", "--kiwix-url", "http://localhost:8080"]
     }
   }
 }
 ```
+
+The subcommand is required: `kiwix-agent` with no arguments prints help instead of starting a mode.
 
 ## Tools
 
@@ -214,7 +216,7 @@ memory rather than throughput:
 Measured on an arm64 macOS development machine, not the Pi itself, since target triple, libc and
 linker differences make cross-platform figures unreliable:
 
-- **Release binary: 2,640,640 bytes**, adding chat mode on top of an already-optimized ~2.4 MB
+- **Release binary: 2,640,624 bytes**, adding chat mode on top of an already-optimized ~2.4 MB
   stdio-only build.
 - **Idle RSS: 2,800 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
   2,976 KB after serving one page request.

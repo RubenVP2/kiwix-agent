@@ -5,11 +5,11 @@ use url::Url;
 use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use kiwix_mcp_server::chat::history::History;
-use kiwix_mcp_server::chat::llama::Llama;
-use kiwix_mcp_server::chat::tools;
-use kiwix_mcp_server::chat::{Chat, Update};
-use kiwix_mcp_server::{Config, KiwixServer};
+use kiwix_agent::chat::history::History;
+use kiwix_agent::chat::llama::Llama;
+use kiwix_agent::chat::tools;
+use kiwix_agent::chat::{Chat, Update};
+use kiwix_agent::{Config, KiwixServer};
 
 const SEARCH_XML: &str = include_str!("fixtures/search_php_array.xml");
 const CATALOG_XML: &str = include_str!("fixtures/catalog_entries.xml");

@@ -10,9 +10,9 @@ use url::Url;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use kiwix_mcp_server::Config;
-use kiwix_mcp_server::chat::Chat;
-use kiwix_mcp_server::web::{State, WebConfig, route};
+use kiwix_agent::Config;
+use kiwix_agent::chat::Chat;
+use kiwix_agent::web::{State, WebConfig, route};
 
 fn sse(chunks: &[&str]) -> String {
     let mut body = String::new();

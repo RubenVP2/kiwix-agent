@@ -4,7 +4,7 @@ use url::Url;
 
 pub const DEFAULT_KIWIX_URL: &str = "http://localhost:8080";
 
-pub const USER_AGENT: &str = concat!("kiwix-mcp-server/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("kiwix-agent/", env!("CARGO_PKG_VERSION"));
 
 pub const DEFAULT_TIMEOUT_SECS: u64 = 30;
 

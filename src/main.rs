@@ -4,14 +4,14 @@ use std::time::Duration;
 use rmcp::{ServiceExt, transport::stdio};
 use url::Url;
 
-use kiwix_mcp_server::chat::Chat;
-use kiwix_mcp_server::config::{
+use kiwix_agent::chat::Chat;
+use kiwix_agent::config::{
     CHAT_MAX_ARTICLE_CHARS, DEFAULT_CONTEXT_CHARS, DEFAULT_KIWIX_URL, DEFAULT_LISTEN,
     DEFAULT_LLAMA_URL, DEFAULT_MAX_ARTICLE_CHARS, DEFAULT_MAX_CONCURRENT, DEFAULT_MAX_QUEUED,
     DEFAULT_MAX_TOOL_ROUNDS, DEFAULT_TIMEOUT_SECS,
 };
-use kiwix_mcp_server::web::WebConfig;
-use kiwix_mcp_server::{Config, KiwixServer, log_info};
+use kiwix_agent::web::WebConfig;
+use kiwix_agent::{Config, KiwixServer, log_info};
 
 // Debug only under test: the release binary has no use for the formatting code.
 #[cfg_attr(test, derive(Debug))]
@@ -32,8 +32,9 @@ struct ChatOptions {
     max_queued: usize,
 }
 
+#[cfg_attr(test, derive(Debug))]
 enum Action {
-    Run(Options),
+    Mcp(Options),
     Chat(ChatOptions),
     Help,
     Version,
@@ -41,9 +42,11 @@ enum Action {
 
 fn help() -> String {
     format!(
-        "MCP server exposing offline ZIM content served by kiwix-serve.\n\n\
-         Usage: kiwix-mcp-server [OPTIONS]\n\
-         \x20      kiwix-mcp-server chat [OPTIONS]\n\n\
+        "Offline ZIM content served by kiwix-serve, for an MCP client or a browser.\n\n\
+         Usage: kiwix-agent <COMMAND> [OPTIONS]\n\n\
+         Commands:\n\
+         \x20 mcp                        Serve the tools over JSON-RPC on stdio\n\
+         \x20 chat                       Serve a browser chat page backed by llama-server\n\n\
          Options:\n\
          \x20 --kiwix-url <URL>          Base URL of kiwix-serve [env: KIWIX_URL] [default: {DEFAULT_KIWIX_URL}]\n\
          \x20 --timeout-secs <SECS>      Request timeout, at least 1 [env: KIWIX_TIMEOUT_SECS] [default: {DEFAULT_TIMEOUT_SECS}]\n\
@@ -87,8 +90,14 @@ fn parse<F>(argv: &[String], env: F) -> Result<Action, String>
 where
     F: Fn(&str) -> Option<String>,
 {
-    let chat = argv.first().is_some_and(|arg| arg == "chat");
-    let rest = if chat { &argv[1..] } else { argv };
+    let chat = match argv.first().map(String::as_str) {
+        None | Some("-h" | "--help") => return Ok(Action::Help),
+        Some("-V" | "--version") => return Ok(Action::Version),
+        Some("mcp") => false,
+        Some("chat") => true,
+        Some(other) => return Err(format!("unexpected argument `{other}`; try --help")),
+    };
+    let rest = &argv[1..];
 
     let mut url_arg = None;
     let mut timeout_arg = None;
@@ -160,7 +169,7 @@ where
     };
 
     if !chat {
-        return Ok(Action::Run(kiwix));
+        return Ok(Action::Mcp(kiwix));
     }
 
     let raw_llama = llama_arg
@@ -238,9 +247,9 @@ async fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
 
     let options = match parse(&argv, |name| std::env::var(name).ok()) {
-        Ok(Action::Run(options)) => options,
+        Ok(Action::Mcp(options)) => options,
         Ok(Action::Chat(options)) => {
-            kiwix_mcp_server::log::init_from_env();
+            kiwix_agent::log::init_from_env();
 
             let config = Config::new(options.kiwix.kiwix_url.clone())
                 .with_timeout(options.kiwix.timeout)
@@ -253,22 +262,19 @@ async fn main() {
             return;
         }
         Ok(Action::Help) => return print!("{}", help()),
-        Ok(Action::Version) => return println!("kiwix-mcp-server {}", env!("CARGO_PKG_VERSION")),
+        Ok(Action::Version) => return println!("kiwix-agent {}", env!("CARGO_PKG_VERSION")),
         Err(message) => {
             eprintln!("error: {message}");
             std::process::exit(2);
         }
     };
 
-    kiwix_mcp_server::log::init_from_env();
+    kiwix_agent::log::init_from_env();
 
     let config = Config::new(options.kiwix_url)
         .with_timeout(options.timeout)
         .with_max_article_chars(options.max_article_chars);
-    log_info!(
-        "Kiwix MCP server on stdio, reading from {}",
-        config.base_url
-    );
+    log_info!("kiwix-agent mcp on stdio, reading from {}", config.base_url);
 
     if let Err(err) = serve(&config).await {
         eprintln!("error: {err}");
@@ -299,7 +305,7 @@ async fn chat(config: &Config, options: &ChatOptions) -> Result<(), Box<dyn std:
         config.base_url,
         options.llama_url
     );
-    kiwix_mcp_server::web::serve(web, chat).await
+    kiwix_agent::web::serve(web, chat).await
 }
 
 #[cfg(test)]
@@ -307,10 +313,11 @@ mod tests {
     use super::*;
 
     fn run(args: &[&str]) -> Result<Options, String> {
-        let argv: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        let mut argv: Vec<String> = vec!["mcp".to_string()];
+        argv.extend(args.iter().map(|arg| arg.to_string()));
         match parse(&argv, |_| None)? {
-            Action::Run(options) => Ok(options),
-            _ => Err("not a run".to_string()),
+            Action::Mcp(options) => Ok(options),
+            _ => Err("not an mcp run".to_string()),
         }
     }
 
@@ -335,14 +342,14 @@ mod tests {
 
     #[test]
     fn falls_back_to_the_environment_then_the_default() {
-        let argv: Vec<String> = Vec::new();
+        let argv = vec!["mcp".to_string()];
         let from_env = match parse(&argv, |name| {
             (name == "KIWIX_URL").then(|| "http://from-env:9000".to_string())
         })
         .unwrap()
         {
-            Action::Run(options) => options,
-            _ => panic!("expected a run"),
+            Action::Mcp(options) => options,
+            _ => panic!("expected an mcp run"),
         };
 
         assert_eq!(from_env.kiwix_url.as_str(), "http://from-env:9000/");
@@ -354,7 +361,7 @@ mod tests {
 
     #[test]
     fn reads_the_timeout_and_article_cap_from_the_environment() {
-        let argv: Vec<String> = Vec::new();
+        let argv = vec!["mcp".to_string()];
         let options = match parse(&argv, |name| match name {
             "KIWIX_TIMEOUT_SECS" => Some("7".to_string()),
             "KIWIX_MAX_ARTICLE_CHARS" => Some("1234".to_string()),
@@ -362,8 +369,8 @@ mod tests {
         })
         .unwrap()
         {
-            Action::Run(options) => options,
-            _ => panic!("expected a run"),
+            Action::Mcp(options) => options,
+            _ => panic!("expected an mcp run"),
         };
 
         assert_eq!(options.timeout, Duration::from_secs(7));
@@ -372,14 +379,18 @@ mod tests {
 
     #[test]
     fn prefers_the_flag_over_the_environment() {
-        let argv = vec!["--kiwix-url".to_string(), "http://flag:1".to_string()];
+        let argv = vec![
+            "mcp".to_string(),
+            "--kiwix-url".to_string(),
+            "http://flag:1".to_string(),
+        ];
         let options = match parse(&argv, |name| {
             (name == "KIWIX_URL").then(|| "http://env:2".to_string())
         })
         .unwrap()
         {
-            Action::Run(options) => options,
-            _ => panic!("expected a run"),
+            Action::Mcp(options) => options,
+            _ => panic!("expected an mcp run"),
         };
 
         assert_eq!(options.kiwix_url.as_str(), "http://flag:1/");
@@ -409,7 +420,7 @@ mod tests {
 
     #[test]
     fn defaults_the_article_cap_and_rejects_zero() {
-        use kiwix_mcp_server::config::DEFAULT_MAX_ARTICLE_CHARS;
+        use kiwix_agent::config::DEFAULT_MAX_ARTICLE_CHARS;
 
         assert_eq!(
             run(&[]).unwrap().max_article_chars,
@@ -482,7 +493,7 @@ mod tests {
 
     #[test]
     fn chat_lowers_the_article_cap_unless_it_is_given() {
-        use kiwix_mcp_server::config::CHAT_MAX_ARTICLE_CHARS;
+        use kiwix_agent::config::CHAT_MAX_ARTICLE_CHARS;
 
         assert_eq!(
             run_chat(&[]).unwrap().kiwix.max_article_chars,
@@ -543,9 +554,31 @@ mod tests {
     }
 
     #[test]
-    fn a_bare_invocation_is_still_the_stdio_server() {
+    fn a_bare_invocation_prints_help_instead_of_picking_a_mode() {
         let argv: Vec<String> = Vec::new();
 
-        assert!(matches!(parse(&argv, |_| None), Ok(Action::Run(_))));
+        assert!(matches!(parse(&argv, |_| None), Ok(Action::Help)));
+    }
+
+    #[test]
+    fn each_mode_needs_its_own_subcommand() {
+        let mcp = vec!["mcp".to_string()];
+        let chat = vec!["chat".to_string()];
+
+        assert!(matches!(parse(&mcp, |_| None), Ok(Action::Mcp(_))));
+        assert!(matches!(parse(&chat, |_| None), Ok(Action::Chat(_))));
+    }
+
+    #[test]
+    fn rejects_an_unknown_subcommand_and_a_leading_flag() {
+        let unknown = vec!["serve".to_string()];
+        let flag_first = vec!["--kiwix-url".to_string(), "http://a:1".to_string()];
+
+        assert!(parse(&unknown, |_| None).unwrap_err().contains("serve"));
+        assert!(
+            parse(&flag_first, |_| None)
+                .unwrap_err()
+                .contains("unexpected")
+        );
     }
 }
