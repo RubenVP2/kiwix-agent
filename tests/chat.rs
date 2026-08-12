@@ -438,7 +438,10 @@ async fn an_unreachable_llama_server_fails_the_answer_with_a_reason() {
     let updates = collect(&mut rx).await;
 
     assert!(
-        matches!(updates.last(), Some(Update::Failed(reason)) if reason.contains("llama")),
+        matches!(
+            updates.last(),
+            Some(Update::Failed(reason)) if reason.contains("llama") && !reason.contains("Kiwix")
+        ),
         "{:?}",
         updates.len()
     );
