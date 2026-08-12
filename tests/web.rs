@@ -35,10 +35,21 @@ fn config() -> WebConfig {
 }
 
 async fn state_for(kiwix: &MockServer, llama: &MockServer) -> Arc<State> {
-    let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
     let llama_url = Url::parse(&llama.uri()).expect("a valid URL");
+    state_with(kiwix, llama_url).await
+}
+
+async fn state_with(kiwix: &MockServer, llama_url: Url) -> Arc<State> {
+    let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
     let chat = Chat::new(&Config::new(kiwix_url), &llama_url, 4).expect("the chat builds");
     Arc::new(State::new(chat, &config()))
+}
+
+fn unreachable_url() -> Url {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds an ephemeral port");
+    let port = listener.local_addr().expect("a local address").port();
+    drop(listener);
+    Url::parse(&format!("http://127.0.0.1:{port}")).expect("a valid URL")
 }
 
 async fn body_of(response: hyper::Response<BoxBody<Bytes, Infallible>>) -> String {
@@ -161,9 +172,7 @@ async fn an_oversized_body_is_refused_before_it_is_buffered() {
 #[tokio::test]
 async fn an_unreachable_llama_server_streams_an_error_event() {
     let kiwix = MockServer::start().await;
-    let llama = MockServer::start().await;
-    let state = state_for(&kiwix, &llama).await;
-    drop(llama);
+    let state = state_with(&kiwix, unreachable_url()).await;
 
     let response = route(state, post(r#"{"session":"phone","message":"hi"}"#))
         .await
