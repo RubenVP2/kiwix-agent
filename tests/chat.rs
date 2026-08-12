@@ -482,6 +482,62 @@ async fn a_browser_that_disconnects_stops_the_generation() {
 }
 
 #[tokio::test]
+async fn only_the_final_rounds_prose_is_stored_as_the_answer() {
+    let kiwix = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(SEARCH_XML, "application/xml; charset=utf-8"),
+        )
+        .mount(&kiwix)
+        .await;
+
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_string_contains("Search results for"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"a PHP array"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"Let me look that up."}}]}"#,
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"search_articles","arguments":"{\"query\":\"php array\"}"}}]}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat_for(&kiwix, &llama, 4)
+        .answer(&mut history, "what is a php array".to_string(), tx)
+        .await;
+    let updates = collect(&mut rx).await;
+
+    assert_eq!(answer_text(&updates), "Let me look that up.a PHP array");
+
+    let contents: Vec<String> = history
+        .messages("sys")
+        .into_iter()
+        .map(|message| message["content"].as_str().unwrap_or_default().to_string())
+        .collect();
+
+    assert!(
+        !contents
+            .iter()
+            .any(|text| text.contains("Let me look that up"))
+    );
+    assert!(contents.contains(&"a PHP array".to_string()));
+}
+
+#[tokio::test]
 async fn the_question_and_the_answer_land_in_the_history() {
     let kiwix = MockServer::start().await;
     let llama = MockServer::start().await;

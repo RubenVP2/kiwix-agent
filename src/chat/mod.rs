@@ -56,24 +56,22 @@ impl Chat {
         let (tokens, mut sink) = tokio::sync::mpsc::channel::<String>(64);
         let forward = updates.clone();
         let pump = tokio::spawn(async move {
-            let mut answer = String::new();
             while let Some(token) = sink.recv().await {
-                answer.push_str(&token);
                 if forward.send(Update::Token(token)).await.is_err() {
-                    return None;
+                    return false;
                 }
             }
-            Some(answer)
+            true
         });
 
         let outcome = self.rounds(history, &tokens, &updates).await;
         drop(tokens);
-        let streamed = pump.await.ok().flatten();
+        let connected = pump.await.unwrap_or(false);
 
         match outcome {
-            Ok(()) => {
-                if let Some(streamed) = streamed.filter(|text| !text.is_empty()) {
-                    history.push(Turn::Assistant(streamed));
+            Ok(answer) => {
+                if connected && !answer.is_empty() {
+                    history.push(Turn::Assistant(answer));
                 }
                 let _ = updates.send(Update::Done).await;
             }
@@ -88,7 +86,7 @@ impl Chat {
         history: &mut History,
         tokens: &Sender<String>,
         updates: &Sender<Update>,
-    ) -> Result<(), String> {
+    ) -> Result<String, String> {
         for _ in 0..self.max_tool_rounds {
             let messages = history.messages(SYSTEM_PROMPT);
             let completion = self
@@ -101,7 +99,7 @@ impl Chat {
                 })?;
 
             if completion.tool_calls.is_empty() {
-                return Ok(());
+                return Ok(completion.content);
             }
 
             for call in completion.tool_calls {
@@ -112,7 +110,7 @@ impl Chat {
                     })
                     .await;
                 if sent.is_err() {
-                    return Ok(());
+                    return Ok(String::new());
                 }
 
                 let result = tools::dispatch(&self.server, &call.name, &call.arguments).await;
@@ -124,7 +122,7 @@ impl Chat {
         }
 
         let _ = tokens.send(EXHAUSTED.to_string()).await;
-        Ok(())
+        Ok(EXHAUSTED.to_string())
     }
 }
 
