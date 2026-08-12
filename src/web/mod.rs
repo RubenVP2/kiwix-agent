@@ -20,6 +20,7 @@ use tokio::net::TcpListener;
 use crate::chat::{Chat, Update};
 use crate::config::MAX_SESSIONS;
 use crate::log_info;
+use crate::log_warn;
 use queue::Gate;
 use sessions::Sessions;
 
@@ -62,7 +63,13 @@ pub async fn serve(config: WebConfig, chat: Chat) -> Result<(), Box<dyn std::err
     log_info!("Kiwix chat on http://{}", listener.local_addr()?);
 
     loop {
-        let (stream, _) = listener.accept().await?;
+        let (stream, _) = match listener.accept().await {
+            Ok(accepted) => accepted,
+            Err(err) => {
+                log_warn!("accept failed: {err}");
+                continue;
+            }
+        };
         let state = state.clone();
 
         tokio::task::spawn(async move {
