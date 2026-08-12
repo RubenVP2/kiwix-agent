@@ -107,8 +107,8 @@ indefinitely.
 
 ## MCP stdio mode
 
-The original mode: JSON-RPC over stdio for Claude Desktop or any other MCP client, one process per
-client, no networking involved.
+The original mode: JSON-RPC over stdio for any MCP client, one process per client, no networking
+involved.
 
 ```mermaid
 flowchart LR
@@ -117,7 +117,7 @@ flowchart LR
         bare["kiwix-mcp-server<br/>stdio MCP server"]
         chat["kiwix-mcp-server chat<br/>web page + tool loop"]
     end
-    client["Claude Desktop<br/>or any MCP client"] -->|JSON-RPC over stdio| bare
+    client["Any MCP client"] -->|JSON-RPC over stdio| bare
     browser["Any browser on the LAN"] -->|HTTP| chat
     bare --> tools["search_articles · get_article · list_books"]
     chat --> tools
