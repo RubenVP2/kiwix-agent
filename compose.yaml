@@ -55,11 +55,13 @@ services:
     ports:
       - "${AGENT_BIND:-127.0.0.1}:9000:9000"
     mem_limit: ${AGENT_MEM:-48m}
+    # Healthy, not started: llama-server accepts connections well before the model is resident, so
+    # waiting on the port alone means the first question fails while the weights are still loading.
     depends_on:
       kiwix:
-        condition: service_started
+        condition: service_healthy
       llama:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   llama-cache:

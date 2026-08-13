@@ -228,15 +228,24 @@ It also takes `--kiwix-url`, `--timeout-secs` and `--max-article-chars`, covered
 reach that address can ask it questions. That's fine on a home LAN behind a router; pass
 `--listen 127.0.0.1:9000` if you want it reachable only from the device itself.
 
-A browser posts `{"session", "message"}` to `/chat` (capped at 8 KB) and reads back
+A browser posts `{"session", "message"}` to `/chat` as `application/json` and reads back
 `text/event-stream` events: `{"queued": N}` while waiting for a free slot, `{"tool": name,
 "arguments": ...}` when the model calls a tool, `{"token": "..."}` per generated token, then
-`{"done": true}` or `{"error": "..."}`. Each browser keeps its own conversation (up to 8 at a
-time), trimmed to `--context-chars`: oldest tool results dropped first, then oldest turns. A
-question that needs more than `--max-tool-rounds` rounds of tool calls is cut off with a "try a
-narrower question" message instead of looping forever, and one past `--max-queued` already
-waiting for a free slot among `--max-concurrent` is refused outright rather than queued
-indefinitely.
+`{"done": true}` or `{"error": "..."}`. The JSON content type is required rather than sniffed,
+which is what keeps another origin's page from posting here without a preflight this server never
+answers. One question may claim a quarter of `--context-chars`, between 512 bytes and 8 KB.
+
+Each browser keeps its own conversation (up to 8 at a time). `--context-chars` bounds everything
+sent to llama-server, so the system prompt and the tool schemas come out of it first and the turns
+share what is left: oldest tool results dropped first, then oldest turns. An exchange that fails
+or whose browser disappears is rolled back rather than left as a question with no answer. A
+question needing more than `--max-tool-rounds` rounds is cut off with a "try a narrower question"
+message instead of looping forever, and one past `--max-queued` already waiting for a free slot
+among `--max-concurrent` is refused outright rather than queued indefinitely.
+
+`--timeout-secs` sizes Kiwix requests. Generation is bounded by silence instead — five minutes
+without a token, or `--timeout-secs` if that is longer — because a total deadline would cut off a
+slow but healthy answer part-written.
 
 ## MCP stdio mode
 
