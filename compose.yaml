@@ -3,7 +3,7 @@ name: kiwix-agent
 services:
   kiwix:
     image: ghcr.io/kiwix/kiwix-serve:latest
-    command: ["${ZIM_FILE:-wikipedia_en_climate-change_mini_2026-07.zim}"]
+    command: ${ZIM_FILE:-wikipedia_en_climate-change_mini_2026-07.zim}
     volumes:
       - ./zim:/data:ro
     ports:
