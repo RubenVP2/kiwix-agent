@@ -31,8 +31,28 @@ button { padding: .5rem 1rem; font: inherit; }
 const log = document.getElementById('log');
 const form = document.getElementById('ask');
 const q = document.getElementById('q');
+
+// `crypto.randomUUID` is restricted to secure contexts, and this page is plain HTTP for every
+// device that is not the host itself. `getRandomValues` carries no such restriction.
+function newSession() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 let session = localStorage.getItem('session');
-if (!session) { session = crypto.randomUUID(); localStorage.setItem('session', session); }
+if (!session) { session = newSession(); localStorage.setItem('session', session); }
+
+// The server remembers the conversation across a reload, so the page has to as well, or the
+// model answers follow-up questions about turns the reader can no longer see.
+const KEPT_TURNS = 40;
+let transcript = [];
+try { transcript = JSON.parse(localStorage.getItem('transcript')) ?? []; } catch { transcript = []; }
+
+function remember(cls, text) {
+  transcript.push({ cls, text });
+  transcript = transcript.slice(-KEPT_TURNS);
+  try { localStorage.setItem('transcript', JSON.stringify(transcript)); } catch { /* full */ }
+}
 
 function line(cls, text) {
   const p = document.createElement('p');
@@ -43,6 +63,8 @@ function line(cls, text) {
   return p;
 }
 
+for (const turn of transcript) line(turn.cls, turn.text);
+
 form.onsubmit = async (event) => {
   event.preventDefault();
   const message = q.value.trim();
@@ -50,6 +72,7 @@ form.onsubmit = async (event) => {
   q.value = '';
   q.disabled = true;
   line('you', message);
+  remember('you', message);
   let answer = null;
 
   try {
@@ -60,12 +83,14 @@ form.onsubmit = async (event) => {
     });
     if (!response.ok) throw new Error('server said ' + response.status);
 
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    // Plain `TextDecoder` rather than `TextDecoderStream`: Safari only shipped the stream in 16.4.
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
     let buffer = '';
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += value;
+      buffer += decoder.decode(value, { stream: true });
       let cut;
       while ((cut = buffer.indexOf('\n')) >= 0) {
         const raw = buffer.slice(0, cut).trim();
@@ -84,6 +109,7 @@ form.onsubmit = async (event) => {
   } catch (err) {
     line('fail', String(err));
   } finally {
+    if (answer && answer.textContent) remember('', answer.textContent);
     q.disabled = false;
     q.focus();
   }
