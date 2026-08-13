@@ -2,7 +2,6 @@ use roxmltree::Node;
 
 pub use crate::text::collapse_whitespace;
 
-// Local names are unambiguous within these feeds, so the namespace prefix is ignored.
 pub fn child<'a, 'input>(node: Node<'a, 'input>, name: &str) -> Option<Node<'a, 'input>> {
     node.children()
         .find(|child| child.is_element() && child.tag_name().name() == name)
@@ -14,7 +13,6 @@ pub fn child_text(node: Node<'_, '_>, name: &str) -> Option<String> {
 
 // Every descendant: Kiwix wraps search hits in `<b>`, which would truncate the snippet.
 pub fn text_content(node: Node<'_, '_>) -> String {
-    // The source range bounds the text it can contain, so the buffer never regrows.
     let mut out = String::with_capacity(node.range().len());
     for descendant in node.descendants() {
         if let Some(text) = descendant.text()
@@ -27,7 +25,6 @@ pub fn text_content(node: Node<'_, '_>) -> String {
 }
 
 // Kiwix formats counts with thousands separators (`3,387`), which `u64::from_str` rejects.
-// Folded directly rather than collecting the digits into a String just to parse it back.
 pub fn parse_grouped_u64(raw: &str) -> Option<u64> {
     let mut value: u64 = 0;
     let mut seen_digit = false;

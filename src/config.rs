@@ -8,10 +8,9 @@ pub const USER_AGENT: &str = concat!("kiwix-agent/", env!("CARGO_PKG_VERSION"));
 
 pub const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
-// Without a ceiling a caller can name a ZIM media entry and land the whole file in memory.
+// A ZIM stores media next to articles, so an uncapped read lands a whole video in memory.
 pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 
-// One article page ≈ 2,500 tokens: enough to read from, small enough for a small context window.
 pub const DEFAULT_MAX_ARTICLE_CHARS: usize = 10_000;
 
 pub const DEFAULT_LLAMA_URL: &str = "http://localhost:8081";
@@ -30,7 +29,7 @@ pub const CHAT_MAX_ARTICLE_CHARS: usize = 2_000;
 
 pub const MAX_SESSIONS: usize = 8;
 
-// Must be an origin: every request is built from an absolute path, which drops any base path.
+// `base_url` must be an origin: every request is built from an absolute path, which drops a base path.
 #[derive(Debug, Clone)]
 pub struct Config {
     pub base_url: Url,

@@ -1,6 +1,3 @@
-// Collapse every whitespace run to a single space, trimming both ends.
-// One pass into one buffer: the split/collect/join shape allocated a Vec per call, and this
-// runs for every field of every catalogue entry.
 pub fn collapse_whitespace(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for word in raw.split_whitespace() {
@@ -12,8 +9,6 @@ pub fn collapse_whitespace(raw: &str) -> String {
     out
 }
 
-// ASCII-only case folding: every marker these guard (schemes, media types, HTML tags) is ASCII,
-// and `to_ascii_lowercase`/`to_lowercase` would allocate on every request.
 pub fn starts_with_ignore_ascii_case(text: &str, prefix: &str) -> bool {
     text.as_bytes()
         .get(..prefix.len())

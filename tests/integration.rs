@@ -1,5 +1,3 @@
-// Payloads captured verbatim from a live Kiwix instance, so these pin the real request shape.
-
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use url::Url;
@@ -30,23 +28,19 @@ fn text_of(result: &CallToolResult) -> String {
         .join("\n")
 }
 
-// Deliberately not `application/xml`: mocking that type is what hid a real content-type bug.
 const CATALOG_TYPE: &str =
     "application/atom+xml;profile=opds-catalog;kind=acquisition;charset=utf-8";
 const SEARCH_TYPE: &str = "application/rss+xml; charset=utf-8";
 const ERROR_TYPE: &str = "application/xml; charset=utf-8";
 
-// `GET /catalog/v2/entries`: an OPDS acquisition feed.
 fn catalog_feed(body: &str) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_raw(body.to_string(), CATALOG_TYPE)
 }
 
-// `GET /search?...&format=xml`: an OpenSearch RSS feed.
 fn search_feed(body: &str) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_raw(body.to_string(), SEARCH_TYPE)
 }
 
-// A kiwix-serve error body: XML with its own malformed declaration.
 fn error_body(status: u16, body: &str) -> ResponseTemplate {
     ResponseTemplate::new(status).set_body_raw(body.to_string(), ERROR_TYPE)
 }
@@ -68,7 +62,6 @@ async fn search_articles_sends_the_documented_query_and_renders_the_hits() {
     let mock = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/search"))
-        // Without `format` kiwix-serve returns the HTML viewer page instead of a feed.
         .and(query_param("pattern", "array"))
         .and(query_param("format", "xml"))
         .and(query_param("pageLength", "3"))
@@ -102,7 +95,6 @@ async fn search_articles_sends_the_documented_query_and_renders_the_hits() {
         text.contains("Showing 3 of 3,387 matches. Raise `limit` (max 140) for more."),
         "{text}"
     );
-    // A real answer stays flagged as one.
     assert_eq!(result.is_error, Some(false), "{text}");
 }
 
@@ -147,13 +139,11 @@ async fn search_articles_lists_the_books_when_an_unscoped_search_is_refused() {
     let mock = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/search"))
-        // A 4xx body labelled `application/xml`, holding the malformed XML the scanner handles.
         .respond_with(error_body(400, TOO_MANY_BOOKS_XML))
         .mount(&mock)
         .await;
     Mock::given(method("GET"))
         .and(path("/catalog/v2/entries"))
-        // One page size for every caller: the recovery path reuses the list_books cache.
         .and(query_param("count", "100"))
         .respond_with(catalog_feed(CATALOG_XML))
         .expect(1)
@@ -166,13 +156,11 @@ async fn search_articles_lists_the_books_when_an_unscoped_search_is_refused() {
         .unwrap();
     let text = text_of(&result);
 
-    // The search the caller asked for did not run. The recovery text is guidance, not a result.
     assert_eq!(result.is_error, Some(true), "{text}");
     assert!(
         text.contains("Too many books requested (1,286) where limit is 5"),
         "the server's own detail line must reach the caller: {text}"
     );
-    // Pins the punctuation across the sentence boundary, which the two checks above each miss.
     assert!(
         text.contains("search: Too many books requested (1,286) where limit is 5.\nPass a"),
         "{text}"
@@ -183,7 +171,6 @@ async fn search_articles_lists_the_books_when_an_unscoped_search_is_refused() {
 
 #[tokio::test]
 async fn search_articles_reports_an_unreachable_server() {
-    // No mock server at all: the connection is refused.
     let config = Config::new(Url::parse("http://127.0.0.1:1").unwrap());
     let server = KiwixServer::new(&config).unwrap();
 
@@ -194,7 +181,6 @@ async fn search_articles_reports_an_unreachable_server() {
     let text = text_of(&result);
 
     assert!(text.contains("Make sure Kiwix server is running"), "{text}");
-    // An outage report must not reach the client flagged as a successful search.
     assert_eq!(result.is_error, Some(true), "{text}");
 }
 
@@ -233,7 +219,6 @@ async fn get_article_follows_a_search_result_link_via_the_public_raw_endpoint() 
         text.len()
     );
 
-    // The private /content endpoint must not be touched when the public one answers.
     let requested = mock.received_requests().await.unwrap();
     assert_eq!(requested.len(), 1, "{requested:?}");
 }
@@ -273,16 +258,13 @@ async fn get_article_asks_for_a_book_instead_of_guessing_one() {
         .unwrap();
     let text = text_of(&result);
 
-    // Nothing was retrieved, so this is not a result the caller can use.
     assert_eq!(result.is_error, Some(true), "{text}");
     assert!(text.contains("Pass a `book`"), "{text}");
-    // Nothing should have been requested at all.
     assert!(mock.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn get_article_refuses_a_url_that_leaves_the_configured_origin() {
-    // Stands in for a cloud metadata endpoint an article's text could talk the model into asking for.
     let elsewhere = MockServer::start().await;
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(200).set_body_raw("INTERNAL-SECRET", "text/plain"))
@@ -294,7 +276,6 @@ async fn get_article_refuses_a_url_that_leaves_the_configured_origin() {
 
     for reference in [
         format!("{}/latest/meta-data/", elsewhere.uri()),
-        // Protocol-relative: starts with a slash, so it never reaches the absolute-URL branch.
         format!(
             "{}/latest/meta-data/",
             elsewhere.uri().replace("http://", "//")
@@ -323,7 +304,6 @@ async fn get_article_refuses_a_url_that_leaves_the_configured_origin() {
 
 #[tokio::test]
 async fn get_article_does_not_follow_a_redirect_to_another_origin() {
-    // The resolve-time origin check sees only the first URL; the redirect hop must not undo it.
     let elsewhere = MockServer::start().await;
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(200).set_body_raw("INTERNAL-SECRET", "text/plain"))
@@ -360,7 +340,6 @@ async fn get_article_does_not_follow_a_redirect_to_another_origin() {
 
 #[tokio::test]
 async fn get_article_follows_a_redirect_within_the_configured_origin() {
-    // Book roots depend on kiwix-serve redirecting to the main page; those hops must survive.
     let kiwix = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/content/book"))
@@ -393,8 +372,6 @@ async fn get_article_follows_a_redirect_within_the_configured_origin() {
 
 #[tokio::test]
 async fn get_article_quotes_the_error_from_a_huge_error_body() {
-    // The `<error>` line sits in the first bytes; buffering megabytes of error page to find it
-    // used to trip the body cap and reduce the report to the bare status reason.
     let mut body = String::from("<error>Look Elsewhere</error>");
     body.push_str(&"x".repeat(MAX_BODY_BYTES as usize + 1024));
 
@@ -423,7 +400,6 @@ async fn get_article_quotes_the_error_from_a_huge_error_body() {
 
 #[tokio::test]
 async fn get_article_truncates_a_long_article_and_resumes_at_the_offset() {
-    // The Wikipedia fixture renders to ~108k chars; unbounded, one call floods a small context.
     let mock = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/raw/book/content/Video_game"))
@@ -444,7 +420,6 @@ async fn get_article_truncates_a_long_article_and_resumes_at_the_offset() {
 
     assert_eq!(first.is_error, Some(false), "{first_text}");
     assert!(first_text.starts_with("# Video game"), "{first_text}");
-    // The 10,000-char default window plus the continuation notice.
     let length = first_text.chars().count();
     assert!(length <= 10_200, "{length} chars came back");
     assert!(first_text.contains("Pass offset="), "{first_text}");
@@ -476,7 +451,6 @@ async fn get_article_truncates_a_long_article_and_resumes_at_the_offset() {
 
 #[tokio::test]
 async fn get_article_falls_back_when_the_public_404_is_not_text() {
-    // The content-type gate used to run first, so a non-text 404 never fired the fallback.
     let mock = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/raw/book/content/Video_game"))
@@ -510,7 +484,6 @@ async fn get_article_falls_back_when_the_public_404_is_not_text() {
 
 #[tokio::test]
 async fn get_article_reports_the_status_of_a_non_text_error_body() {
-    // The status is the useful part; a binary body must not replace it nor be buffered.
     let mock = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/raw/book/content/Boom"))
@@ -535,7 +508,6 @@ async fn get_article_reports_the_status_of_a_non_text_error_body() {
     assert_eq!(result.is_error, Some(true), "{text}");
     assert!(text.contains("HTTP 503"), "{text}");
     assert!(text.contains("Service Unavailable"), "{text}");
-    // A 5xx is not retried on the private endpoint.
     assert_eq!(mock.received_requests().await.unwrap().len(), 1);
 }
 
@@ -563,7 +535,6 @@ async fn get_article_passes_non_html_bodies_through_untouched() {
 #[tokio::test]
 async fn get_article_refuses_a_body_larger_than_the_ceiling() {
     let mock = MockServer::start().await;
-    // A caller can name a 700 MB video; buffering it would cost the whole file in memory.
     let oversized = "A".repeat(MAX_BODY_BYTES as usize + 1);
     Mock::given(method("GET"))
         .and(path("/raw/book/content/Huge"))
@@ -715,7 +686,6 @@ async fn get_article_does_not_fall_back_on_a_server_error() {
     );
 
     assert!(text.contains("index is corrupt"), "{text}");
-    // A 500 will not become a 200 on the private endpoint; retrying would only hide the outage.
     let requested = mock.received_requests().await.unwrap();
     assert_eq!(requested.len(), 1, "{requested:?}");
 }
@@ -756,7 +726,6 @@ async fn list_books_renders_the_opds_catalog() {
     let result = server_for(&mock).list_books().await.unwrap();
     let text = text_of(&result);
 
-    // When this feed's content type was refused, the tool answered every real server with a refusal.
     assert_eq!(result.is_error, Some(false), "{text}");
     assert!(text.starts_with("Available offline books:"), "{text}");
     assert!(text.contains("2. **PHP Manual**"), "{text}");
@@ -767,7 +736,6 @@ async fn list_books_renders_the_opds_catalog() {
     );
     assert!(text.contains("Articles: 11,604"), "{text}");
     assert!(text.contains("Size: 225.8 MiB"), "{text}");
-    // The catalogue is rendered here, so the output must never fall back to pointing at a web viewer.
     assert!(!text.contains("Use the web interface"), "{text}");
 }
 
@@ -788,7 +756,6 @@ async fn list_books_reports_an_empty_catalog() {
         text_of(&result),
         "No books are currently available. Please add ZIM files to your Kiwix server."
     );
-    // The server answered; it just holds nothing. That is a result, not a breakdown.
     assert_eq!(result.is_error, Some(false));
 }
 
@@ -825,8 +792,6 @@ async fn list_books_reports_a_catalog_that_does_not_parse() {
 
 #[tokio::test]
 async fn search_articles_still_points_at_list_books_when_the_catalog_also_fails() {
-    // The refusal recovery fetches the catalogue for names; when that fails too, the text must
-    // fall back to naming the tool instead of listing nothing.
     let mock = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/search"))
@@ -856,8 +821,6 @@ async fn search_articles_still_points_at_list_books_when_the_catalog_also_fails(
 
 #[tokio::test]
 async fn list_books_fetches_the_catalog_once_within_the_cache_window() {
-    // The instructions tell the model to call list_books first, and the search recovery path
-    // asks again: the feed is megabytes of XML that does not change under a running kiwix-serve.
     let mock = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/catalog/v2/entries"))
@@ -870,6 +833,5 @@ async fn list_books_fetches_the_catalog_once_within_the_cache_window() {
     let first = server.list_books().await.unwrap();
     let second = server.list_books().await.unwrap();
 
-    // `expect(1)` on the mock is the real assertion; identical output proves the cache serves it.
     assert_eq!(text_of(&first), text_of(&second));
 }

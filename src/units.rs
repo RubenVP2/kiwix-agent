@@ -1,5 +1,4 @@
 pub fn format_bytes(bytes: u64) -> String {
-    // Binary labels to match the 1024 divisor: 236,789,760 bytes is 225.8 MiB, not "MB".
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
 
     let mut value = bytes as f64;
@@ -36,7 +35,6 @@ mod tests {
 
     #[test]
     fn humanises_sizes() {
-        // Binary steps carry binary labels: 1024-divided values called "KB" misstate the size.
         assert_eq!(format_bytes(0), "0 B");
         assert_eq!(format_bytes(512), "512 B");
         assert_eq!(format_bytes(1024), "1.0 KiB");

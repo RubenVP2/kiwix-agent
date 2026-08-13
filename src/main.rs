@@ -13,7 +13,6 @@ use kiwix_agent::config::{
 use kiwix_agent::web::WebConfig;
 use kiwix_agent::{Config, KiwixServer, log_info};
 
-// Debug only under test: the release binary has no use for the formatting code.
 #[cfg_attr(test, derive(Debug))]
 struct Options {
     kiwix_url: Url,
@@ -85,7 +84,6 @@ fn listen_addr(raw: &str) -> Result<SocketAddr, String> {
         .map_err(|err| format!("`--listen` is not a host:port address: {err}"))
 }
 
-// A flag wins over its environment variable, which in turn wins over the default.
 fn parse<F>(argv: &[String], env: F) -> Result<Action, String>
 where
     F: Fn(&str) -> Option<String>,
@@ -398,7 +396,6 @@ mod tests {
 
     #[test]
     fn rejects_a_base_url_that_is_not_http() {
-        // A cannot-be-a-base URL would otherwise reach `path_segments_mut` once per article.
         let err = run(&["--kiwix-url", "mailto:a@b.com"]).unwrap_err();
 
         assert!(err.contains("must be an http:// URL"), "{err}");
@@ -451,7 +448,6 @@ mod tests {
 
     #[test]
     fn rejects_a_bare_host_and_port() {
-        // `localhost:8080` parses as a URL whose scheme is `localhost`, the typo this guard catches.
         assert!(run(&["--kiwix-url", "localhost:8080"]).is_err());
     }
 

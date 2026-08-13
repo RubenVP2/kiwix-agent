@@ -15,19 +15,16 @@ pub struct SearchItem {
     pub link: String,
     pub snippet: Option<String>,
     pub book_title: Option<String>,
-    // Parsed for crate consumers; the tool output leaves it out as noise in a result list.
     pub word_count: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SearchResults {
-    // Total matches on the server, which can be far larger than `items.len()`.
     pub total: Option<u64>,
     pub items: Vec<SearchItem>,
 }
 
 impl KiwixClient {
-    // The book filter is optional: a local server usually answers an all-books search.
     pub async fn search(
         &self,
         query: &str,
@@ -35,9 +32,9 @@ impl KiwixClient {
         limit: u32,
     ) -> Result<SearchResults, KiwixError> {
         let limit = limit.clamp(1, MAX_LIMIT).to_string();
-        // Without `format=xml` kiwix-serve returns the HTML viewer page instead of the feed.
         let mut params = vec![
             ("pattern", query),
+            // Without `format=xml` kiwix-serve returns the HTML viewer page instead of the feed.
             ("format", "xml"),
             ("pageLength", limit.as_str()),
             ("start", "0"),
@@ -102,7 +99,6 @@ mod tests {
 
     #[test]
     fn keeps_snippet_text_that_follows_a_highlight_element() {
-        // <description> mixes text with <b>; the first text node alone stops at the ellipsis.
         let snippet = parse_search_xml(FIXTURE).unwrap().items[0]
             .snippet
             .clone()
@@ -134,7 +130,6 @@ mod tests {
 
     #[test]
     fn exposes_the_documented_page_length_ceiling() {
-        // The "Raise `limit` (max N)" message interpolates this, so a wrong value misleads callers.
         assert_eq!(MAX_LIMIT, 140);
         assert_eq!(DEFAULT_LIMIT, 10);
     }

@@ -11,7 +11,6 @@ pub enum KiwixError {
     #[error("llama-server reported: {message}")]
     Model { message: String },
 
-    // The `<detail>` elements are the part that says why.
     #[error("Kiwix returned HTTP {status}: {message}")]
     Api {
         status: u16,
@@ -44,7 +43,6 @@ impl KiwixError {
         Self::Parse { kind, source }
     }
 
-    // Not a boolean: the line names the book count and the limit, which is what the caller acts on.
     pub fn too_many_books_detail(&self) -> Option<&str> {
         match self {
             Self::Api { details, .. } => details
