@@ -18,7 +18,7 @@ flowchart LR
         llama["llama-server"]
         kiwix["kiwix-serve"]
         chat -->|"/v1/chat/completions"| llama
-        chat -->|"/search /catalog /raw"| kiwix
+        chat -->|"/search /catalog/v2/entries /raw"| kiwix
         kiwix --> zim[("ZIM archives")]
     end
 ```
@@ -72,9 +72,12 @@ docker compose up -d --build
 docker compose logs -f llama   # the first start pulls ~400 MB of weights
 ```
 
+`agent` waits for both other services to report healthy, and llama only does once the weights are
+resident, so a first start leaves the chat page down for minutes rather than seconds.
+
 Then open `http://localhost:9000`. `zim/` is mounted read-only: the host writes the archives and the
 container only reads them, which is also the only arrangement that works, since the image runs as uid
-1001 and cannot write to a bind mount owned by the host user. `ZIM_FILE` picks which archive in
+10001 and cannot write to a bind mount owned by the host user. `ZIM_FILE` picks which archive in
 `zim/` to serve, and defaults to that mini Wikipedia. [Choosing a ZIM](#choosing-a-zim) is the section
 to read before wondering why an answer came back empty.
 
@@ -83,13 +86,21 @@ the rest. A `.env` file next to `compose.yaml` overrides any of it:
 
 | Variable | Default | Sets |
 | --- | --- | --- |
+| `ZIM_FILE` | `wikipedia_en_climate-change_mini_2026-07.zim` | archives kiwix-serve opens |
 | `LLAMA_MEM` | `400m` | memory cap on llama-server |
 | `KIWIX_MEM` | `64m` | memory cap on kiwix-serve |
 | `AGENT_MEM` | `48m` | memory cap on kiwix-agent |
-| `LLAMA_CPUS` | `4` | cores for llama-server, matching the Pi |
+| `LLAMA_CPUS` | `4` | CPU quota for llama-server, matching the Pi |
+| `LLAMA_THREADS` | `4` | threads llama-server generates on |
 | `LLAMA_CTX` | `2048` | context window |
 | `LLAMA_MODEL` | `Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M` | model pulled from Hugging Face |
 | `AGENT_BIND` | `127.0.0.1` | address the chat page is published on |
+| `KIWIX_CONTEXT_CHARS` | `6000` | character budget, see [Chat mode](#chat-mode) |
+| `KIWIX_MAX_TOOL_ROUNDS` | `4` | tool rounds one question may take |
+| `KIWIX_MAX_ARTICLE_CHARS` | `2000` | size of one article slice |
+
+`--timeout-secs`, `--max-concurrent` and `--max-queued` have no variable of their own, so they keep
+their defaults in the container whatever `.env` says.
 
 MCP stdio mode runs from the same image:
 
@@ -195,15 +206,21 @@ answer as it's generated:
 
 ```mermaid
 flowchart TD
-    q["Question"] --> post["POST /v1/chat/completions<br/>3 tool schemas, stream"]
+    browser["Browser"] -->|"POST /chat"| check{"JSON, size, shape"}
+    check -->|no| reject["415 / 413 / 400"]
+    check -->|yes| gate{"Free slot?"}
+    gate -->|"queue full"| full["error event"]
+    gate -->|waiting| queued["queued event, then a slot"]
+    queued --> history
+    gate -->|yes| history["Session history, within budget"]
+    history --> post["POST /v1/chat/completions<br/>3 tool schemas, stream"]
     post --> branch{"Model returns"}
-    branch -->|text| stream["Stream tokens to the browser"]
-    stream --> done["Done"]
-    branch -->|tool call| guard{"Round ceiling reached?"}
-    guard -->|yes| cut["Stop, return what we have"]
-    guard -->|no| run["Call the tool in-process"]
-    run --> feed["Append the result, within budget"]
-    feed --> post
+    branch -->|"text only"| tokens["token events"]
+    tokens --> done["done event"]
+    branch -->|"tool calls"| guard{"Rounds left?"}
+    guard -->|no| cut["'try a narrower question', then done"]
+    guard -->|yes| run["tool event, then dispatch in-process"]
+    run --> post
 ```
 
 ```bash
@@ -230,18 +247,22 @@ reach that address can ask it questions. That's fine on a home LAN behind a rout
 
 A browser posts `{"session", "message"}` to `/chat` as `application/json` and reads back
 `text/event-stream` events: `{"queued": N}` while waiting for a free slot, `{"tool": name,
-"arguments": ...}` when the model calls a tool, `{"token": "..."}` per generated token, then
-`{"done": true}` or `{"error": "..."}`. The JSON content type is required rather than sniffed,
-which is what keeps another origin's page from posting here without a preflight this server never
-answers. One question may claim a quarter of `--context-chars`, between 512 bytes and 8 KB.
+"arguments": "..."}` when the model calls a tool, where `arguments` is the raw JSON string it
+produced, `{"token": "..."}` per generated token, then `{"done": true}` or `{"error": "..."}`. The
+JSON content type is required rather than sniffed, which is what keeps another origin's page from
+posting here without a preflight this server never answers: a request without it gets a 415, an
+oversized body a 413, and a body that isn't that pair of fields a 400. A question may claim a
+quarter of `--context-chars`, between 512 bytes and 8 KB.
 
-Each browser keeps its own conversation (up to 8 at a time). `--context-chars` bounds everything
-sent to llama-server, so the system prompt and the tool schemas come out of it first and the turns
-share what is left: oldest tool results dropped first, then oldest turns. An exchange that fails
-or whose browser disappears is rolled back rather than left as a question with no answer. A
+Each browser keeps its own conversation, up to 8 of them at a time on the server, and the page
+replays its last 40 turns from `localStorage`, because the server remembers a conversation across a
+reload and the reader should see what the model still answers from. `--context-chars` bounds
+everything sent to llama-server, so the system prompt and the tool schemas come out of it first and
+the turns share what is left: oldest tool results dropped first, then oldest turns. An exchange that
+fails or whose browser disappears is rolled back rather than left as a question with no answer. A
 question needing more than `--max-tool-rounds` rounds is cut off with a "try a narrower question"
-message instead of looping forever, and one past `--max-queued` already waiting for a free slot
-among `--max-concurrent` is refused outright rather than queued indefinitely.
+message instead of looping forever, and one arriving past `--max-queued` already waiting for a free
+slot among `--max-concurrent` is turned away with an `error` event rather than queued indefinitely.
 
 `--timeout-secs` sizes Kiwix requests. Generation is bounded by silence instead — five minutes
 without a token, or `--timeout-secs` if that is longer — because a total deadline would cut off a
@@ -283,8 +304,8 @@ kiwix-agent mcp --kiwix-url http://nas.local:80
 same device, so an `https://` base URL is refused at startup rather than failing on every request.
 The same rule applies to `--llama-url` in chat mode.
 
-Logs go to stderr, stdout carries the JSON-RPC stream. `RUST_LOG=debug` prints every outgoing
-Kiwix URL; anything else is off.
+Logs go to stderr, stdout carries the JSON-RPC stream. `RUST_LOG=debug` or `RUST_LOG=trace` prints
+every outgoing Kiwix URL; anything else is off.
 
 Client configuration:
 
@@ -337,8 +358,9 @@ viewer page. The catalogue comes from `/catalog/v2/entries` as OPDS Atom, which 
 each book's usable `Name`. It is cached for a minute: the feed only changes when kiwix-serve
 restarts with other ZIMs, and without the cache the recovery text after a refused all-books
 search would re-download megabytes of XML. The plain `/catalog` endpoint does not exist, and the
-UUID it would be tempting to use is rejected by `books.name`. Articles come from the public `/raw/<book>/content/<path>` and are
-rendered through an html5ever DOM.
+UUID it would be tempting to use is rejected by `books.name`. Articles come from the public
+`/raw/<book>/content/<path>`, falling back to the private `/content/<book>/<path>` on a 404 because
+a book root has no `/raw` form, and are rendered through an html5ever DOM.
 
 ## Footprint
 
@@ -348,8 +370,9 @@ memory rather than throughput:
 - `opt-level = "s"` with fat LTO, one codegen unit, `panic = "abort"` and symbols stripped.
   html5ever alone is built `-O3`: it parses every article, and the exception costs 16 KB of
   binary.
-- A current-thread tokio runtime. The server talks to one MCP client over stdio, so a worker pool
-  sized to the core count would only cost thread stacks.
+- A current-thread tokio runtime, in both modes. Stdio serves a single MCP client, and a chat turn
+  spends its time waiting on llama-server rather than on a core, so a worker pool sized to the core
+  count would only cost thread stacks.
 - reqwest without TLS, HTTP/2 or charset decoding, which keeps rustls and its bundled crypto
   library out of the tree. Bodies are streamed and decoded as UTF-8, which is all kiwix-serve emits.
 - The binary parses its own arguments and writes its own log lines instead of pulling in clap and
@@ -358,22 +381,24 @@ memory rather than throughput:
 Measured on an arm64 macOS development machine, not the Pi itself, since target triple, libc and
 linker differences make cross-platform figures unreliable:
 
-- **Release binary: 2,640,624 bytes**, adding chat mode on top of an already-optimized ~2.4 MB
+- **Release binary: 2,640,656 bytes**, adding chat mode on top of an already-optimized ~2.4 MB
   stdio-only build.
-- **Idle RSS: 2,800 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
-  2,976 KB after serving one page request.
+- **Idle RSS: 2,768 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
+  2,944 KB after serving one page request.
 
 ## Tests
 
 ```bash
-cargo test
+cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
 `tests/fixtures/` holds payloads captured verbatim from a live Kiwix instance: an OpenSearch feed,
-an OPDS feed, a rejection body, and two ZIM articles with very different markup. The integration
-tests replay those through a `wiremock` stub and match on the query parameters, so a regression in
-the request shape fails the build instead of showing up as empty results at runtime.
+an OPDS feed, a rejection body, and two ZIM articles with very different markup. `tests/integration.rs`
+replays those through a `wiremock` stub and matches on the query parameters, so a regression in the
+request shape fails the build instead of showing up as empty results at runtime. `tests/chat.rs`
+stubs llama-server the same way, and `tests/web.rs` drives the routes, the queue and the sessions.
 
 ## License
 
