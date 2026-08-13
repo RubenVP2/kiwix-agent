@@ -93,9 +93,11 @@ impl KiwixServer {
                         search::MAX_LIMIT
                     );
                 }
+                // An empty result set is an answer: the search ran and matched nothing.
                 succeeded(text)
             }
             Err(err) => match err.too_many_books_detail() {
+                // All-books search refused: quote the reason and list the names to pick from.
                 Some(detail) => failed(self.explain_missing_book(detail).await),
                 None => failed(self.explain_failure("search the books", &err)),
             },
@@ -123,6 +125,7 @@ impl KiwixServer {
                     self.max_article_chars,
                 )),
                 Ok(body) => succeeded(format::format_article(body, offset, self.max_article_chars)),
+                // No request was made: the arguments did not name a fetchable article.
                 Err(ArticleError::Resolve(err)) => failed(err.to_string()),
                 Err(ArticleError::Kiwix(err)) => failed(
                     self.explain_failure(&format!("retrieve the article from {}", args.url), &err),
@@ -139,6 +142,7 @@ impl KiwixServer {
     )]
     pub async fn list_books(&self) -> Result<CallToolResult, McpError> {
         Ok(match self.client.list_books().await {
+            // An empty catalogue is an answer too: the server is up and holds no ZIM.
             Ok(catalog) => succeeded(format::format_books(&catalog, format::BOOK_PAGE)),
             Err(err) => failed(self.explain_failure("retrieve the book list", &err)),
         })
@@ -187,6 +191,7 @@ fn failed(text: String) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(text)])
 }
 
+// Reuses the router built in `new`; without it the macro rebuilds the routing table per request.
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for KiwixServer {
     fn get_info(&self) -> ServerInfo {
@@ -203,6 +208,8 @@ impl ServerHandler for KiwixServer {
 mod tests {
     use super::*;
 
+    // The schema regressions nothing else catches: a renamed field, a lost doc comment, or a
+    // dropped annotation changes what the model sees without failing a single HTTP-level test.
     #[test]
     fn advertises_three_documented_read_only_tools() {
         let mut tools = KiwixServer::tool_router().list_all();

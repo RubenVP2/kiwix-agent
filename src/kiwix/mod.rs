@@ -17,16 +17,20 @@ use crate::log_debug;
 use crate::text::{ends_with_ignore_ascii_case, starts_with_ignore_ascii_case};
 use crate::units::format_bytes;
 
-// Separate from the request timeout: a filtered SYN would otherwise hold the tool for the full one.
+// Separate from the total timeout: a filtered SYN to a LAN host would otherwise hold the tool
+// for the full request timeout before "make sure Kiwix is running" can be said.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 
+// Kiwix error pages put `<error>`/`<detail>` in the first bytes; a 404 is a full HTML shell
+// that is not worth buffering past this.
 const ERROR_BODY_BYTES: usize = 64 * 1024;
 
 pub use article::{ArticleError, ArticleTarget, ResolveError, resolve_article_url};
 pub use catalog::{Book, Catalog};
 pub use search::{DEFAULT_LIMIT, MAX_LIMIT, SearchItem, SearchResults};
 
-// `tokio::sync::Mutex`, not `std`'s: the guard is held across the fetch await to single-flight it.
+// Single slot behind `Arc`, so clones of the client share it. `tokio::sync::Mutex`, not
+// `std`'s: the guard stays held across the fetch await to spare a duplicate download.
 type CatalogCache = Arc<Mutex<Option<(Instant, Arc<Catalog>)>>>;
 
 #[derive(Debug, Clone)]
@@ -38,8 +42,9 @@ pub struct KiwixClient {
 
 impl KiwixClient {
     pub fn new(config: &Config) -> Result<Self, KiwixError> {
-        // Redirects are followed for book roots, but only within the origin
-        // `resolve_article_url` vetted, or a `Location` header would undo that check.
+        // Book roots rely on kiwix-serve redirecting to the main page, so redirects must be
+        // followed — but only within the origin `resolve_article_url` already vetted, or a
+        // `Location` header would undo that check.
         let origin = config.base_url.origin();
         let same_origin = reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.url().origin() != origin {
@@ -69,6 +74,7 @@ impl KiwixClient {
         &self.base_url
     }
 
+    // Borrowed values: `append_pair` copies into the URL anyway, so owned params were pure waste.
     pub fn endpoint(&self, path: &str, params: &[(&str, &str)]) -> Result<Url, KiwixError> {
         let mut url = self.base_url.join(path)?;
         if !params.is_empty() {
@@ -80,12 +86,13 @@ impl KiwixClient {
         Ok(url)
     }
 
-    // Status before content type: gating on the type first makes `article`'s 404 retry unreachable.
+    // Status before content type: gating on the type first made `article`'s 404 retry unreachable.
     pub async fn get_text(&self, url: Url) -> Result<String, KiwixError> {
         log_debug!("GET {url}");
         let mut response = self.http.get(url).send().await?;
         let status = response.status();
 
+        // Owned rather than borrowed: reading the body below needs `&mut response`.
         let content_type = response
             .headers()
             .get(CONTENT_TYPE)
@@ -93,6 +100,7 @@ impl KiwixClient {
             .map(str::to_owned);
 
         if !status.is_success() {
+            // A non-text body holds no `<error>` worth quoting; empty degrades to the status reason.
             let body = if is_textual(content_type.as_deref()) {
                 read_error_prefix(&mut response).await
             } else {
@@ -121,12 +129,14 @@ impl KiwixClient {
             limit: format_bytes(MAX_BODY_BYTES),
         };
 
+        // Only a hint, and chunked carries none: the accumulated length is the real bound.
         if let Some(length) = response.content_length()
             && length > MAX_BODY_BYTES
         {
             return Err(too_large());
         }
 
+        // The hint sizes the buffer up front; the running check below stays the real bound.
         let capacity = response
             .content_length()
             .unwrap_or(64 * 1024)
@@ -139,12 +149,14 @@ impl KiwixClient {
             body.extend_from_slice(&chunk);
         }
 
-        // `from_utf8` moves the buffer; `from_utf8_lossy(..).into_owned()` copies the whole body.
+        // Everything kiwix-serve emits is UTF-8, so the happy path moves the buffer as-is;
+        // `from_utf8_lossy(..).into_owned()` copied the whole body a second time.
         Ok(String::from_utf8(body)
             .unwrap_or_else(|err| String::from_utf8_lossy(err.as_bytes()).into_owned()))
     }
 }
 
+// Best effort: an unreadable error body must not mask the status it decorates.
 async fn read_error_prefix(response: &mut reqwest::Response) -> String {
     let mut body = Vec::new();
     while let Ok(Some(chunk)) = response.chunk().await {
@@ -158,7 +170,7 @@ async fn read_error_prefix(response: &mut reqwest::Response) -> String {
     String::from_utf8_lossy(&body).into_owned()
 }
 
-// Suffix matching, never a subtype allow-list: an enumerated one refused both live feeds once.
+// Match `+xml`/`+json` suffixes, never a fixed subtype list: that already broke both feeds once.
 fn is_textual(content_type: Option<&str>) -> bool {
     let Some(raw) = content_type else {
         return true;
@@ -166,6 +178,7 @@ fn is_textual(content_type: Option<&str>) -> bool {
 
     let essence = raw.split(';').next().unwrap_or(raw).trim();
 
+    // Under `application/` only, so `image/svg+xml` stays the media it is.
     let structured_text = starts_with_ignore_ascii_case(essence, "application/")
         && (ends_with_ignore_ascii_case(essence, "+xml")
             || ends_with_ignore_ascii_case(essence, "+json"));
@@ -210,7 +223,9 @@ fn extract_tags(body: &str, tag: &str) -> Vec<String> {
     out
 }
 
-// One pass: text an expansion produces is never rescanned, so `&amp;lt;` cannot decay into `<`.
+// Numeric character references are out of scope: these five named entities are all kiwix-serve uses.
+// One pass, one buffer: chained `replace` allocated five intermediate strings, and text an
+// expansion produces is never rescanned, so `&amp;lt;` cannot decay further into `<`.
 fn unescape_xml(raw: &str) -> String {
     const ENTITIES: [(&str, char); 5] = [
         ("&lt;", '<'),
@@ -310,6 +325,7 @@ mod tests {
 
     #[test]
     fn unescapes_entities_exactly_once() {
+        // `&amp;lt;` names the literal text `&lt;`; a second pass would turn it into `<`.
         let (_, details) = parse_error_body(
             "<detail>&amp;lt;detail&amp;gt; stays literal</detail>",
             StatusCode::BAD_REQUEST,
@@ -334,6 +350,7 @@ mod tests {
 
     #[test]
     fn accepts_the_feed_content_types_the_live_server_sends() {
+        // Regression: an enumerated allow-list refused both feeds while every mock stayed green.
         for served in [
             "application/atom+xml;profile=opds-catalog;kind=acquisition;charset=utf-8",
             "application/rss+xml; charset=utf-8",

@@ -7,18 +7,24 @@ use super::KiwixClient;
 use super::xml::{child_text, child_u64, parse_grouped_u64};
 use crate::error::KiwixError;
 
+// One page for every caller: a full public catalogue is ~4 MB, and 100 entries feed both the
+// list_books rendering and the shorter recovery listing.
 pub const CATALOG_PAGE: u32 = 100;
 
+// The feed changes only when kiwix-serve restarts with other ZIMs; a minute of staleness is
+// cheaper than re-downloading megabytes of XML on every failed all-books search.
 const CATALOG_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Book {
+    // The identifier `search`'s `books.name` parameter expects, e.g. `wikipedia_en_100`.
     pub name: String,
     pub id: String,
     pub title: String,
     pub description: Option<String>,
     pub language: Option<String>,
     pub article_count: Option<u64>,
+    // Parsed from the feed for crate consumers; `list_books` renders `article_count` only.
     pub media_count: Option<u64>,
     pub size_bytes: Option<u64>,
     pub date: Option<String>,
@@ -26,11 +32,13 @@ pub struct Book {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Catalog {
+    // `<opensearch:totalResults>`: books on the server, which can far exceed `books.len()`.
     pub total: Option<u64>,
     pub books: Vec<Book>,
 }
 
 impl KiwixClient {
+    // `Arc` out of the cache: handing every caller its own multi-hundred-KB clone would undo it.
     pub async fn list_books(&self) -> Result<Arc<Catalog>, KiwixError> {
         let mut slot = self.catalog.lock().await;
 
@@ -45,6 +53,7 @@ impl KiwixClient {
         let body = self.get_text(url).await?;
         let catalog = Arc::new(parse_catalog_xml(&body)?);
 
+        // Failures are not cached: an expired entry stays in place and the next call retries.
         *slot = Some((Instant::now(), Arc::clone(&catalog)));
         Ok(catalog)
     }
@@ -120,6 +129,7 @@ mod tests {
 
     #[test]
     fn reads_the_server_wide_total_from_the_feed() {
+        // <opensearch:totalResults> counts every book on the server, not the entries on this page.
         let catalog = parse_catalog_xml(FIXTURE).unwrap();
 
         assert_eq!(catalog.total, Some(1286));

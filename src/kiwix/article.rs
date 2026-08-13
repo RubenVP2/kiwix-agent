@@ -29,7 +29,7 @@ pub enum ResolveError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArticleTarget {
-    // Public `/raw/{book}/content/{path}`.
+    // Public API `/raw/{book}/content/{path}`, tried first.
     pub primary: Url,
     // Private API, tried only on a 404: the official reference gives it "no guarantees".
     pub fallback: Option<Url>,
@@ -44,6 +44,7 @@ impl ArticleTarget {
     }
 }
 
+// A bare path with no book is not resolvable, so it is refused rather than guessed at.
 pub fn resolve_article_url(
     base: &Url,
     reference: &str,
@@ -56,6 +57,7 @@ pub fn resolve_article_url(
         reason,
     };
 
+    // Schemes are case-insensitive (RFC 3986): `HTTP://` must reach this branch too.
     if starts_with_ignore_ascii_case(reference, "http://")
         || starts_with_ignore_ascii_case(reference, "https://")
     {
@@ -68,12 +70,13 @@ pub fn resolve_article_url(
         let content = base
             .join(reference)
             .map_err(|err| invalid(err.to_string()))?;
+        // A protocol-relative `//host/path` replaces the authority, so it needs the same check.
         ensure_same_origin(base, &content, reference)?;
 
         return Ok(match split_content_url(&content) {
             Some((book, path)) => {
                 let mut raw = content.clone();
-                // `set_path`, not `path_segments_mut`: that would re-encode an existing `%20`.
+                // Already encoded: `path_segments_mut` would turn an existing `%20` into `%2520`.
                 raw.set_path(&format!("/raw/{book}/content/{path}"));
                 ArticleTarget {
                     primary: raw,
@@ -109,6 +112,7 @@ fn ensure_same_origin(base: &Url, resolved: &Url, reference: &str) -> Result<(),
     })
 }
 
+// `None` for a book root, which has no `/raw` equivalent: the redirect is server-side.
 fn split_content_url(url: &Url) -> Option<(String, String)> {
     let mut segments = url.path_segments()?;
 
@@ -126,6 +130,7 @@ fn split_content_url(url: &Url) -> Option<(String, String)> {
     Some((book, path))
 }
 
+// Without this, `/content/book` and `/content/book/` resolve to two different targets.
 fn normalize_book_root(mut url: Url) -> Url {
     let Some(trimmed) = url.path().strip_suffix('/') else {
         return url;
@@ -150,10 +155,12 @@ fn build(base: &Url, prefix: &[&str], path: &str) -> Result<Url, ResolveError> {
             .path_segments_mut()
             .map_err(|()| ResolveError::Invalid {
                 reference: path.to_string(),
+                // Only reachable by a crate caller: `main` rejects these at startup.
                 reason: "the Kiwix base URL must be an http:// URL".to_string(),
             })?;
         segments.clear();
         segments.extend(prefix.iter().copied());
+        // Segment by segment, so titles containing spaces or punctuation are percent-encoded.
         segments.extend(path.split('/').filter(|part| !part.is_empty()));
     }
     Ok(url)
@@ -177,6 +184,7 @@ impl KiwixClient {
             return Err(err.into());
         };
 
+        // Both failed: report the public endpoint's error, the one an operator can act upon.
         self.get_text(fallback).await.map_err(|_| err.into())
     }
 }
@@ -218,6 +226,7 @@ mod tests {
 
     #[test]
     fn refuses_an_absolute_url_on_another_origin() {
+        // Passing this through would make the tool a fetcher for anything the process can reach.
         let err = resolve_article_url(&base(), "http://169.254.169.254/latest/meta-data/", None)
             .unwrap_err();
 
@@ -233,6 +242,8 @@ mod tests {
 
     #[test]
     fn refuses_an_uppercase_scheme_on_another_origin() {
+        // Scheme matching is case-insensitive per RFC 3986; missing the absolute-URL branch
+        // would misreport this as a bare path that merely lacks a `book`.
         let err = resolve_article_url(&base(), "HTTP://169.254.169.254/latest/meta-data/", None)
             .unwrap_err();
 
@@ -251,6 +262,7 @@ mod tests {
 
     #[test]
     fn refuses_a_protocol_relative_reference() {
+        // Misses the absolute-URL branch, and `join` resolves it by keeping only the scheme.
         let err =
             resolve_article_url(&base(), "//169.254.169.254/latest/meta-data/", None).unwrap_err();
 
@@ -260,6 +272,7 @@ mod tests {
 
     #[test]
     fn refuses_a_scheme_change_on_the_configured_host() {
+        // Same host and port, different origin: the caller does not get to choose the scheme.
         let err = resolve_article_url(&base(), "https://localhost:8080/content/book/Page", None)
             .unwrap_err();
 
@@ -268,6 +281,7 @@ mod tests {
 
     #[test]
     fn rewrites_a_search_result_link_onto_the_public_raw_endpoint() {
+        // This is exactly what search_articles hands back.
         let target = resolve("/content/wikipedia_en_100_2026-07/Video_game", None);
 
         assert_eq!(
@@ -306,6 +320,7 @@ mod tests {
 
     #[test]
     fn does_not_double_encode_an_already_encoded_link() {
+        // Already percent-encoded; re-encoding would turn %20 into %2520 and 404.
         let target = resolve("/content/book/Video%20game", None);
 
         assert_eq!(
@@ -326,6 +341,7 @@ mod tests {
 
     #[test]
     fn leaves_a_book_root_on_the_private_endpoint() {
+        // Redirecting to a book's main page is server-side processing that /raw does not do.
         for reference in ["/content/book", "/content/book/"] {
             let target = resolve(reference, None);
 
@@ -371,6 +387,7 @@ mod tests {
 
     #[test]
     fn discards_a_path_prefix_on_the_base_url() {
+        // Pins a limitation: `join` drops the base path, so the `/kiwix` prefix is absent below.
         let base = Url::parse("http://localhost:8080/kiwix/").unwrap();
         let target = resolve_article_url(&base, "/content/book/Page", None).unwrap();
 

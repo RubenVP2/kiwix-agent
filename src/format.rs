@@ -3,6 +3,7 @@ use std::fmt::Write;
 use crate::kiwix::{Book, Catalog, SearchItem};
 use crate::units::{format_bytes, format_count};
 
+// A public server's full listing runs to ~900 KB of text, more than a model can usefully hold.
 pub const BOOK_PAGE: u32 = 100;
 
 pub const BOOK_NAMES_PAGE: u32 = 50;
@@ -12,6 +13,8 @@ pub fn format_search_results(items: &[SearchItem]) -> String {
         return "No results found.".to_string();
     }
 
+    // `write!` straight into the buffer: `push_str(&format!(..))` allocated a throwaway String
+    // per line, four per result. Writing to a String cannot fail, hence the discarded results.
     let mut out = String::with_capacity(items.len() * 160);
     for (index, item) in items.iter().enumerate() {
         let _ = writeln!(out, "{}. **{}**", index + 1, item.title);
@@ -40,6 +43,7 @@ pub fn format_books(catalog: &Catalog, requested: u32) -> String {
     out.push_str("Available offline books:\n\n");
     for (index, book) in shown.iter().enumerate() {
         let _ = writeln!(out, "{}. **{}**", index + 1, book.title);
+        // `name` is what search_articles's `book` argument expects; the UUID is not accepted there.
         let _ = writeln!(out, "   Name: {}", or_unknown(&book.name));
         let _ = writeln!(out, "   ID: {}", or_unknown(&book.id));
         let _ = writeln!(
@@ -119,10 +123,12 @@ pub fn format_book_names(catalog: &Catalog, requested: u32) -> String {
     out
 }
 
+// The cached catalogue always holds a full page; each renderer shows only its own slice of it.
 fn shown_books(catalog: &Catalog, requested: u32) -> &[Book] {
     &catalog.books[..catalog.books.len().min(requested as usize)]
 }
 
+// Article text is the one unbounded payload; search results and the catalogue are already paged.
 // Counted in chars, not bytes: a byte window would split multi-byte text and panic on the slice.
 pub fn format_article(mut text: String, offset: usize, max_chars: usize) -> String {
     let total = text.chars().count();
@@ -135,6 +141,7 @@ pub fn format_article(mut text: String, offset: usize, max_chars: usize) -> Stri
         return text;
     }
 
+    // In place: `drain` shifts the tail left instead of copying the article a second time.
     text.drain(..byte_of_char(&text, offset));
 
     if total - offset <= max_chars {
@@ -146,6 +153,7 @@ pub fn format_article(mut text: String, offset: usize, max_chars: usize) -> Stri
     }
 
     let mut cut = byte_of_char(&text, max_chars);
+    // A paragraph break in the last fifth of the window beats a mid-sentence cut.
     if let Some(break_at) = text[..cut].rfind("\n\n")
         && break_at >= cut * 4 / 5
     {
@@ -179,6 +187,7 @@ fn held_back(catalog: &Catalog, requested: u32) -> Option<HeldBack> {
     match catalog.total {
         Some(total) if total > shown => Some(HeldBack::Total(total)),
         Some(_) => None,
+        // Without a total, a page clipped at `count` looks exactly like a complete catalogue.
         None if shown > 0 && catalog.books.len() as u64 >= u64::from(requested) => {
             Some(HeldBack::Unknown)
         }
@@ -317,6 +326,7 @@ mod tests {
 
     #[test]
     fn says_how_many_books_the_server_held_back() {
+        // library.kiwix.org answers count=100 with 100 entries and totalResults 3610.
         let rendered = format_books(&catalog(100, 3_610), BOOK_PAGE);
 
         assert!(rendered.contains("100. **Book 99**"));
@@ -333,6 +343,7 @@ mod tests {
 
     #[test]
     fn renders_at_most_the_requested_number_of_names() {
+        // The cached catalogue holds a full page; the recovery text still shows only 50 names.
         let rendered = format_book_names(&catalog(100, 3_610), BOOK_NAMES_PAGE);
 
         assert_eq!(rendered.matches("\n  - ").count() + 1, 50);
@@ -361,6 +372,7 @@ mod tests {
 
     #[test]
     fn flags_a_full_page_that_carries_no_total() {
+        // A server that omits the total and clips at 100 looks like one holding exactly 100 books.
         let rendered = format_books(&untotalled(100), BOOK_PAGE);
 
         assert!(rendered.contains("100. **Book 99**"));
@@ -408,6 +420,7 @@ mod tests {
 
     #[test]
     fn counts_characters_not_bytes() {
+        // Two-byte chars: a byte-based window would cut mid-char and panic, or under-deliver.
         let out = format_article("é".repeat(300), 0, 100);
 
         assert!(out.starts_with(&"é".repeat(100)), "{out}");

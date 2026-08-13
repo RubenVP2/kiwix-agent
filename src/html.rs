@@ -7,12 +7,14 @@ use crate::text::{collapse_whitespace, contains_ignore_ascii_case};
 
 const RENDER_WIDTH: usize = 100;
 
+// Literals, so a parse failure is a typo here; panicking beats silently worse article text.
 fn compile(raw: &[&str]) -> Vec<Selector> {
     raw.iter()
         .map(|raw| Selector::parse(raw).expect("selector literals in this module must parse"))
         .collect()
 }
 
+// One selector list, one DOM traversal: a selector per noise class walked the whole tree 15 times.
 static NOISE_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse(
         "script, style, noscript, nav, header, footer, #toc, .toc, .mw-editsection, \
@@ -21,7 +23,7 @@ static NOISE_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
     .expect("selector literals in this module must parse")
 });
 
-// Order is the cascade: most specific first, the first container that is non-empty wins.
+// Most specific first: the first container that exists and is non-empty wins.
 static CONTENT_SELECTORS: LazyLock<Vec<Selector>> = LazyLock::new(|| {
     compile(&[
         "#mw-content-text",
@@ -60,6 +62,7 @@ impl Article {
     }
 }
 
+// Cheap sniff, so non-HTML entries in a ZIM pass through untouched.
 pub fn looks_like_html(body: &str) -> bool {
     let head = &body.as_bytes()[..body.len().min(1024)];
 
@@ -94,6 +97,7 @@ fn first_text(document: &Html, selector: &Selector) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+// Node ids are collected first because `select` borrows the tree immutably.
 fn prune(document: &mut Html, selector: &Selector) {
     let doomed: Vec<_> = document
         .select(selector)
@@ -101,12 +105,14 @@ fn prune(document: &mut Html, selector: &Selector) {
         .collect();
 
     for id in doomed {
+        // Detaching an ancestor first leaves descendants parentless; `detach` is a no-op for those.
         if let Some(mut node) = document.tree.get_mut(id) {
             node.detach();
         }
     }
 }
 
+// `None` when not even `body` held content: serializing the document skeleton renders as nothing.
 fn content_html(document: &Html) -> Option<String> {
     for selector in CONTENT_SELECTORS.iter() {
         if let Some(element) = document.select(selector).next() {
@@ -135,11 +141,13 @@ fn render_text(html: &str) -> String {
     tidy(&rendered)
 }
 
+// Last resort if the renderer bails: keep the words, drop the markup.
 fn strip_tags(html: &str) -> String {
     let fragment = Html::parse_fragment(html);
     collapse_whitespace(&fragment.root_element().text().collect::<String>())
 }
 
+// Trim trailing spaces and squeeze runs of blank lines down to one.
 fn tidy(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut blank_run = 0usize;
@@ -158,6 +166,7 @@ fn tidy(text: &str) -> String {
         out.push('\n');
     }
 
+    // In place: `trim().to_string()` would copy the whole article one more time.
     out.truncate(out.trim_end().len());
     let leading = out.len() - out.trim_start().len();
     out.drain(..leading);
@@ -189,6 +198,7 @@ mod tests {
 
     #[test]
     fn extracts_a_non_mediawiki_zim_article() {
+        // php.net ZIMs have no #mw-content-text; the cascade has to fall through to #layout-content.
         let article = extract_article(PHPNET);
 
         assert_eq!(article.title.as_deref(), Some("PHP: array - Manual"));
@@ -253,6 +263,7 @@ mod tests {
 
     #[test]
     fn reports_when_an_article_has_no_readable_text() {
+        // Not even `body` held content; dumping the document skeleton would render as nothing.
         let article = extract_article("<html><head><title>T</title></head><body></body></html>");
 
         assert_eq!(article.title.as_deref(), Some("T"));
