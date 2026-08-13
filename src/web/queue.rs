@@ -35,6 +35,13 @@ impl Gate {
         let _ = updates.send(Update::Queued(position)).await;
         let permit = self.permits.clone().acquire_owned().await.ok();
         self.waiting.fetch_sub(1, Ordering::SeqCst);
+
+        // The browser can close while its question waits. Handing out the permit anyway spends a
+        // prefill on an answer nobody reads, with the next live question stuck behind it.
+        if updates.is_closed() {
+            return None;
+        }
+
         permit
     }
 }
@@ -116,6 +123,26 @@ mod tests {
         assert!(refused.is_none());
         drop(_held);
         assert!(waiter.await.expect("the waiter finishes"));
+    }
+
+    #[tokio::test]
+    async fn a_waiter_whose_browser_left_does_not_take_a_permit() {
+        let gate = std::sync::Arc::new(Gate::new(1, 4));
+        let (tx, _rx) = channel();
+        let held = gate.enter(&tx).await.expect("the first permit is free");
+
+        let waiter = tokio::spawn({
+            let gate = gate.clone();
+            async move {
+                let (tx, rx) = channel();
+                drop(rx);
+                gate.enter(&tx).await.is_some()
+            }
+        });
+        tokio::task::yield_now().await;
+        drop(held);
+
+        assert!(!waiter.await.expect("the waiter finishes"));
     }
 
     #[tokio::test]

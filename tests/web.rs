@@ -78,6 +78,16 @@ fn post(body: &str) -> Request<Full<Bytes>> {
     Request::builder()
         .method("POST")
         .uri("/chat")
+        .header("content-type", "application/json")
+        .body(Full::new(Bytes::from(body.to_string())))
+        .expect("a valid request")
+}
+
+fn post_as(content_type: &str, body: &str) -> Request<Full<Bytes>> {
+    Request::builder()
+        .method("POST")
+        .uri("/chat")
+        .header("content-type", content_type)
         .body(Full::new(Bytes::from(body.to_string())))
         .expect("a valid request")
 }
@@ -155,12 +165,73 @@ async fn a_malformed_body_is_a_400() {
 }
 
 #[tokio::test]
-async fn an_oversized_body_is_refused_before_it_is_buffered() {
+async fn an_oversized_body_is_refused() {
     let kiwix = MockServer::start().await;
     let llama = MockServer::start().await;
     let state = state_for(&kiwix, &llama).await;
 
     let body = "x".repeat(64 * 1024);
+
+    let response = route(state, post(&body))
+        .await
+        .expect("route is infallible");
+
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn a_charset_suffix_on_the_json_content_type_is_accepted() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"hello"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+    let state = state_for(&kiwix, &llama).await;
+
+    let response = route(
+        state,
+        post_as(
+            "application/json; charset=utf-8",
+            r#"{"session":"phone","message":"hi"}"#,
+        ),
+    )
+    .await
+    .expect("route is infallible");
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+// A browser will send `text/plain` cross-origin with no preflight; `application/json` will not.
+#[tokio::test]
+async fn a_body_that_does_not_declare_json_is_refused() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+    let state = state_for(&kiwix, &llama).await;
+
+    let response = route(
+        state,
+        post_as("text/plain", r#"{"session":"phone","message":"hi"}"#),
+    )
+    .await
+    .expect("route is infallible");
+
+    assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
+#[tokio::test]
+async fn a_question_larger_than_its_share_of_the_context_is_refused() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+    let state = state_for(&kiwix, &llama).await;
+
+    // A quarter of the 6 000-character budget, so 1 500 bytes; 4 KB is over it and under the 8 KB
+    // ceiling the old fixed cap used.
+    let body = format!(r#"{{"session":"phone","message":"{}"}}"#, "x".repeat(4096));
 
     let response = route(state, post(&body))
         .await

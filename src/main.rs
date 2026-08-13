@@ -56,7 +56,7 @@ fn help() -> String {
          Chat mode options:\n\
          \x20 --llama-url <URL>          Base URL of llama-server [env: LLAMA_URL] [default: {DEFAULT_LLAMA_URL}]\n\
          \x20 --listen <ADDR>            Address to serve the page on [env: KIWIX_LISTEN] [default: {DEFAULT_LISTEN}]\n\
-         \x20 --context-chars <N>        Conversation budget in characters [env: KIWIX_CONTEXT_CHARS] [default: {DEFAULT_CONTEXT_CHARS}]\n\
+         \x20 --context-chars <N>        Characters sent to llama-server, system prompt and tool schemas included [env: KIWIX_CONTEXT_CHARS] [default: {DEFAULT_CONTEXT_CHARS}]\n\
          \x20 --max-tool-rounds <N>      Tool calls per question [env: KIWIX_MAX_TOOL_ROUNDS] [default: {DEFAULT_MAX_TOOL_ROUNDS}]\n\
          \x20 --max-concurrent <N>       Answers generated at once [env: KIWIX_MAX_CONCURRENT] [default: {DEFAULT_MAX_CONCURRENT}]\n\
          \x20 --max-queued <N>           Questions waiting for a slot [env: KIWIX_MAX_QUEUED] [default: {DEFAULT_MAX_QUEUED}]\n"
@@ -159,7 +159,7 @@ where
     };
 
     let kiwix = Options {
-        kiwix_url: http_url(&raw_url)?,
+        kiwix_url: http_url("--kiwix-url", &raw_url, DEFAULT_KIWIX_URL)?,
         timeout: Duration::from_secs(timeout_secs(raw_timeout.as_deref())?),
         max_article_chars: positive(
             "--max-article-chars",
@@ -181,7 +181,7 @@ where
 
     Ok(Action::Chat(ChatOptions {
         kiwix,
-        llama_url: http_url(&raw_llama)?,
+        llama_url: http_url("--llama-url", &raw_llama, DEFAULT_LLAMA_URL)?,
         listen: listen_addr(&raw_listen)?,
         context_chars: positive(
             "--context-chars",
@@ -212,16 +212,15 @@ where
     }))
 }
 
-fn http_url(raw: &str) -> Result<Url, String> {
+fn http_url(flag: &str, raw: &str, example: &str) -> Result<Url, String> {
     let url: Url = raw
         .parse()
-        .map_err(|err: url::ParseError| format!("`{raw}` is not a valid URL: {err}"))?;
+        .map_err(|err: url::ParseError| format!("`{flag}`: `{raw}` is not a valid URL: {err}"))?;
 
     // This build carries no TLS, so an https base URL would fail on every request rather than here.
     if url.scheme() != "http" {
         return Err(format!(
-            "`{}` is not a supported scheme: the Kiwix base URL must be an http:// URL, \
-             e.g. {DEFAULT_KIWIX_URL}",
+            "`{flag}`: `{}` is not a supported scheme, it must be an http:// URL, e.g. {example}",
             url.scheme()
         ));
     }
@@ -513,6 +512,18 @@ mod tests {
         let err = run_chat(&["--llama-url", "https://llama.example.org"]).unwrap_err();
 
         assert!(err.contains("must be an http:// URL"), "{err}");
+    }
+
+    #[test]
+    fn a_rejected_url_names_the_flag_that_carried_it() {
+        let llama = run_chat(&["--llama-url", "https://llama.example.org"]).unwrap_err();
+        let kiwix = run(&["--kiwix-url", "https://kiwix.example.org"]).unwrap_err();
+
+        assert!(llama.contains("--llama-url"), "{llama}");
+        assert!(llama.contains(DEFAULT_LLAMA_URL), "{llama}");
+        assert!(!llama.contains("Kiwix"), "{llama}");
+        assert!(kiwix.contains("--kiwix-url"), "{kiwix}");
+        assert!(kiwix.contains(DEFAULT_KIWIX_URL), "{kiwix}");
     }
 
     #[test]

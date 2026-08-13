@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use futures_util::StreamExt;
+use reqwest::StatusCode;
 use reqwest::header::CONTENT_TYPE;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -14,7 +15,18 @@ use crate::log_debug;
 
 const MODEL: &str = "local";
 
+// Longer than the Kiwix one: llama-server accepts the connection before the model is resident,
+// and a container starting under compose resolves its name on the first request.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+const ERROR_BODY_BYTES: usize = 8 * 1024;
+
+// One SSE line only ever holds a single delta. A partial line past this is a server that will
+// never terminate it, and the agent runs under a container memory limit.
+const MAX_PENDING_BYTES: usize = 1024 * 1024;
+
 pub struct ToolCall {
+    pub id: String,
     pub name: String,
     pub arguments: String,
 }
@@ -62,6 +74,8 @@ struct DeltaToolCall {
     #[serde(default)]
     index: usize,
     #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
     function: DeltaFunction,
 }
 
@@ -73,11 +87,22 @@ struct DeltaFunction {
     arguments: Option<String>,
 }
 
+#[derive(Default)]
+struct Partial {
+    id: String,
+    name: String,
+    arguments: String,
+}
+
 impl Llama {
-    pub fn new(base: &Url, timeout: Duration) -> Result<Self, KiwixError> {
+    pub fn new(base: &Url, idle_timeout: Duration) -> Result<Self, KiwixError> {
+        // `read_timeout`, not `timeout`: reqwest's total deadline runs until the response body
+        // finishes, so on a streaming endpoint it kills a healthy answer part-written. This bounds
+        // silence between chunks instead, which is what a stalled generation actually looks like.
         let http = reqwest::Client::builder()
             .user_agent(USER_AGENT)
-            .timeout(timeout)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .read_timeout(idle_timeout)
             .build()?;
 
         Ok(Self {
@@ -104,17 +129,25 @@ impl Llama {
 
         log_debug!("POST {}", self.endpoint);
         let payload = serde_json::to_vec(&body).expect("a `Value` built from `json!` serializes");
-        let response = self
+        let mut response = self
             .http
             .post(self.endpoint.clone())
             .header(CONTENT_TYPE, "application/json")
             .body(payload)
             .send()
-            .await?
-            .error_for_status()?;
+            .await?;
+
+        // Not `error_for_status`: that drops the body, and llama-server puts the one useful line
+        // ("model not loaded", a context-size refusal) in it.
+        let status = response.status();
+        if !status.is_success() {
+            return Err(KiwixError::Model {
+                message: model_failure(status, &error_body(&mut response).await),
+            });
+        }
 
         let mut content = String::new();
-        let mut calls: BTreeMap<usize, (String, String)> = BTreeMap::new();
+        let mut calls: BTreeMap<usize, Partial> = BTreeMap::new();
         let mut pending = Vec::new();
         let mut stream = response.bytes_stream();
 
@@ -158,14 +191,26 @@ impl Llama {
 
                     for call in choice.delta.tool_calls {
                         let slot = calls.entry(call.index).or_default();
+                        if let Some(id) = call.id {
+                            slot.id = id;
+                        }
                         if let Some(name) = call.function.name {
-                            slot.0 = name;
+                            slot.name = name;
                         }
                         if let Some(arguments) = call.function.arguments {
-                            slot.1.push_str(&arguments);
+                            slot.arguments.push_str(&arguments);
                         }
                     }
                 }
+            }
+
+            // Every complete line was drained above, so what is left is one partial line.
+            if pending.len() > MAX_PENDING_BYTES {
+                return Err(KiwixError::Model {
+                    message: format!(
+                        "the stream sent over {MAX_PENDING_BYTES} bytes with no line break"
+                    ),
+                });
             }
         }
 
@@ -176,10 +221,47 @@ impl Llama {
     }
 }
 
-fn assemble(calls: BTreeMap<usize, (String, String)>) -> Vec<ToolCall> {
+async fn error_body(response: &mut reqwest::Response) -> String {
+    let mut body = Vec::new();
+    while let Ok(Some(chunk)) = response.chunk().await {
+        let room = ERROR_BODY_BYTES.saturating_sub(body.len());
+        body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        if body.len() >= ERROR_BODY_BYTES {
+            break;
+        }
+    }
+
+    String::from_utf8_lossy(&body).into_owned()
+}
+
+fn model_failure(status: StatusCode, body: &str) -> String {
+    let detail = serde_json::from_str::<Chunk>(body)
+        .ok()
+        .and_then(|chunk| chunk.error)
+        .map(|failure| failure.message)
+        .filter(|message| !message.is_empty())
+        .unwrap_or_else(|| body.trim().chars().take(400).collect());
+
+    if detail.is_empty() {
+        format!("HTTP {status}")
+    } else {
+        format!("HTTP {status}: {detail}")
+    }
+}
+
+fn assemble(calls: BTreeMap<usize, Partial>) -> Vec<ToolCall> {
     calls
-        .into_values()
-        .filter(|(name, _)| !name.is_empty())
-        .map(|(name, arguments)| ToolCall { name, arguments })
+        .into_iter()
+        .filter(|(_, partial)| !partial.name.is_empty())
+        .map(|(index, partial)| ToolCall {
+            // A template that omits the id still needs one to tie the tool result back to the call.
+            id: if partial.id.is_empty() {
+                format!("call_{index}")
+            } else {
+                partial.id
+            },
+            name: partial.name,
+            arguments: partial.arguments,
+        })
         .collect()
 }

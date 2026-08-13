@@ -6,17 +6,35 @@ pub fn dropped(name: &str) -> String {
     format!("(the {name} result {DROPPED_MARKER}; narrow the query or lower `limit`)")
 }
 
+pub struct CalledTool {
+    pub id: String,
+    pub name: String,
+    pub arguments: String,
+}
+
 pub enum Turn {
     User(String),
     Assistant(String),
-    Tool { name: String, content: String },
+    // Replayed ahead of the `Tool` turns it produced: an OpenAI-shaped conversation requires a
+    // `tool` message to answer an assistant turn that asked for it, and Mistral's template raises
+    // rather than tolerating the gap the way Qwen's does.
+    ToolCalls(Vec<CalledTool>),
+    Tool {
+        id: String,
+        name: String,
+        content: String,
+    },
 }
 
 impl Turn {
     fn len(&self) -> usize {
         match self {
             Turn::User(text) | Turn::Assistant(text) => text.len(),
-            Turn::Tool { name, content } => name.len() + content.len(),
+            Turn::ToolCalls(calls) => calls
+                .iter()
+                .map(|call| call.id.len() + call.name.len() + call.arguments.len())
+                .sum(),
+            Turn::Tool { id, name, content } => id.len() + name.len() + content.len(),
         }
     }
 
@@ -24,9 +42,25 @@ impl Turn {
         match self {
             Turn::User(text) => json!({"role": "user", "content": text}),
             Turn::Assistant(text) => json!({"role": "assistant", "content": text}),
-            Turn::Tool { name, content } => {
-                json!({"role": "tool", "name": name, "content": content})
-            }
+            // Empty string, not null: a jinja template that trims the content field raises on null.
+            Turn::ToolCalls(calls) => json!({
+                "role": "assistant",
+                "content": "",
+                "tool_calls": calls
+                    .iter()
+                    .map(|call| json!({
+                        "id": call.id,
+                        "type": "function",
+                        "function": {"name": call.name, "arguments": call.arguments},
+                    }))
+                    .collect::<Vec<_>>(),
+            }),
+            Turn::Tool { id, name, content } => json!({
+                "role": "tool",
+                "tool_call_id": id,
+                "name": name,
+                "content": content,
+            }),
         }
     }
 }
@@ -34,6 +68,10 @@ impl Turn {
 pub struct History {
     turns: Vec<Turn>,
     budget: usize,
+    // Running, not recomputed: `shrink` consulted the sum once per turn per call, which made every
+    // push quadratic in the length of the conversation.
+    total: usize,
+    evicted: usize,
 }
 
 impl History {
@@ -41,12 +79,29 @@ impl History {
         Self {
             turns: Vec::new(),
             budget,
+            total: 0,
+            evicted: 0,
         }
     }
 
     pub fn push(&mut self, turn: Turn) {
+        self.total += turn.len();
         self.turns.push(turn);
         self.shrink();
+    }
+
+    // Counts turns ever pushed, so a mark stays valid across the evictions `shrink` performs.
+    pub fn mark(&self) -> usize {
+        self.evicted + self.turns.len()
+    }
+
+    pub fn rewind(&mut self, mark: usize) {
+        let target = mark.saturating_sub(self.evicted);
+        while self.turns.len() > target {
+            if let Some(turn) = self.turns.pop() {
+                self.total -= turn.len();
+            }
+        }
     }
 
     pub fn messages(&self, system: &str) -> Vec<Value> {
@@ -56,35 +111,68 @@ impl History {
         messages
     }
 
-    fn total(&self) -> usize {
-        self.turns.iter().map(Turn::len).sum()
+    fn shrink(&mut self) {
+        // Nothing below can orphan a tool result if no turn is going anywhere.
+        if self.total <= self.budget {
+            return;
+        }
+
+        self.summarise_tool_results();
+
+        while self.turns.len() > 1 && self.total > self.budget {
+            self.drop_oldest();
+        }
+
+        self.absorb_orphans();
     }
 
-    fn shrink(&mut self) {
+    // Oldest first, and never the newest result if that alone would still not fit: the model is
+    // answering from what the last call returned.
+    fn summarise_tool_results(&mut self) {
         let last = self.turns.len().saturating_sub(1);
 
         for index in 0..self.turns.len() {
-            if self.total() <= self.budget {
+            if self.total <= self.budget {
                 return;
             }
-            let Turn::Tool { name, content } = &self.turns[index] else {
-                continue;
+            let (replacement, current) = match &self.turns[index] {
+                Turn::Tool { name, content, .. } if !content.contains(DROPPED_MARKER) => {
+                    (dropped(name), content.len())
+                }
+                _ => continue,
             };
-            if content.contains(DROPPED_MARKER) {
+            if index == last && self.total - current + replacement.len() > self.budget {
                 continue;
             }
-            let replacement = dropped(name);
-            if index == last && self.total() - content.len() + replacement.len() > self.budget {
-                continue;
-            }
+            self.total = self.total - current + replacement.len();
             if let Turn::Tool { content, .. } = &mut self.turns[index] {
                 *content = replacement;
             }
         }
+    }
 
-        while self.turns.len() > 1 && self.total() > self.budget {
-            self.turns.remove(0);
+    // Eviction can take an assistant `tool_calls` turn and stop before the results it asked for,
+    // which leaves the invalid sequence `ToolCalls` exists to prevent. Those results are still the
+    // most recent thing fetched, so they are restated as assistant prose instead of dropped.
+    fn absorb_orphans(&mut self) {
+        for index in 0..self.turns.len() {
+            let (restated, before) = match &self.turns[index] {
+                Turn::Tool { id, name, content } => (
+                    format!("{name} returned: {content}"),
+                    id.len() + name.len() + content.len(),
+                ),
+                _ => break,
+            };
+
+            self.total = self.total - before + restated.len();
+            self.turns[index] = Turn::Assistant(restated);
         }
+    }
+
+    fn drop_oldest(&mut self) {
+        let turn = self.turns.remove(0);
+        self.total -= turn.len();
+        self.evicted += 1;
     }
 }
 
@@ -98,6 +186,22 @@ mod tests {
             .into_iter()
             .map(|message| message["content"].as_str().unwrap_or_default().to_string())
             .collect()
+    }
+
+    fn tool(name: &str, content: String) -> Turn {
+        Turn::Tool {
+            id: format!("call_{name}"),
+            name: name.to_string(),
+            content,
+        }
+    }
+
+    fn called(name: &str) -> Turn {
+        Turn::ToolCalls(vec![CalledTool {
+            id: format!("call_{name}"),
+            name: name.to_string(),
+            arguments: "{}".to_string(),
+        }])
     }
 
     #[test]
@@ -116,10 +220,7 @@ mod tests {
     #[test]
     fn a_tool_turn_carries_its_name() {
         let mut history = History::new(1_000);
-        history.push(Turn::Tool {
-            name: "list_books".to_string(),
-            content: "one book".to_string(),
-        });
+        history.push(tool("list_books", "one book".to_string()));
 
         let messages = history.messages("sys");
 
@@ -128,13 +229,78 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_result_answers_an_assistant_turn_that_asked_for_it() {
+        let mut history = History::new(1_000);
+        history.push(Turn::User("what is BGP".to_string()));
+        history.push(called("search_articles"));
+        history.push(tool("search_articles", "one hit".to_string()));
+
+        let messages = history.messages("sys");
+
+        assert_eq!(messages[2]["role"], "assistant");
+        assert_eq!(messages[2]["tool_calls"][0]["type"], "function");
+        assert_eq!(
+            messages[2]["tool_calls"][0]["function"]["name"],
+            "search_articles"
+        );
+        assert_eq!(messages[3]["role"], "tool");
+        assert_eq!(
+            messages[3]["tool_call_id"], messages[2]["tool_calls"][0]["id"],
+            "the result must name the call it answers"
+        );
+    }
+
+    #[test]
+    fn eviction_never_leaves_a_tool_result_without_its_call() {
+        let mut history = History::new(120);
+        for index in 0..6 {
+            history.push(Turn::User(format!("question {index}")));
+            history.push(called("get_article"));
+            history.push(tool("get_article", format!("body {index}")));
+        }
+
+        let messages = history.messages("sys");
+        let mut asked = false;
+        for message in &messages {
+            match message["role"].as_str() {
+                Some("assistant") if !message["tool_calls"].is_null() => asked = true,
+                Some("tool") => assert!(asked, "a tool result answers no call: {messages:?}"),
+                _ => asked = false,
+            }
+        }
+    }
+
+    #[test]
+    fn rewind_undoes_every_turn_pushed_since_the_mark() {
+        let mut history = History::new(1_000);
+        history.push(Turn::User("answered".to_string()));
+        history.push(Turn::Assistant("yes".to_string()));
+
+        let mark = history.mark();
+        history.push(Turn::User("abandoned".to_string()));
+        history.push(called("get_article"));
+        history.rewind(mark);
+
+        assert_eq!(contents(&history), ["sys", "answered", "yes"]);
+    }
+
+    #[test]
+    fn rewind_survives_the_eviction_of_older_turns() {
+        let mut history = History::new(40);
+        history.push(Turn::User("a".repeat(30)));
+
+        let mark = history.mark();
+        history.push(Turn::User("b".repeat(30)));
+        history.rewind(mark);
+
+        assert!(!contents(&history).iter().any(|text| text.starts_with('b')));
+    }
+
+    #[test]
     fn nothing_is_evicted_below_the_budget() {
         let mut history = History::new(1_000);
         history.push(Turn::User("what is BGP".to_string()));
-        history.push(Turn::Tool {
-            name: "get_article".to_string(),
-            content: "a".repeat(100),
-        });
+        history.push(tool("get_article", "a".repeat(100)));
         history.push(Turn::Assistant("a routing protocol".to_string()));
 
         assert!(
@@ -146,17 +312,11 @@ mod tests {
 
     #[test]
     fn the_oldest_tool_result_is_dropped_first() {
-        let mut history = History::new(350);
+        let mut history = History::new(400);
         history.push(Turn::User("first".to_string()));
-        history.push(Turn::Tool {
-            name: "get_article".to_string(),
-            content: "a".repeat(200),
-        });
+        history.push(tool("get_article", "a".repeat(200)));
         history.push(Turn::User("second".to_string()));
-        history.push(Turn::Tool {
-            name: "get_article".to_string(),
-            content: "b".repeat(200),
-        });
+        history.push(tool("get_article", "b".repeat(200)));
 
         let contents = contents(&history);
 
@@ -173,10 +333,7 @@ mod tests {
     fn questions_and_answers_outlive_tool_results() {
         let mut history = History::new(300);
         history.push(Turn::User("what is BGP".to_string()));
-        history.push(Turn::Tool {
-            name: "get_article".to_string(),
-            content: "a".repeat(400),
-        });
+        history.push(tool("get_article", "a".repeat(400)));
         history.push(Turn::Assistant("a routing protocol".to_string()));
         history.push(Turn::User("who invented it".to_string()));
 
@@ -204,13 +361,35 @@ mod tests {
     fn the_newest_turn_survives_even_when_it_alone_exceeds_the_budget() {
         let mut history = History::new(50);
         history.push(Turn::User("earlier".to_string()));
-        history.push(Turn::Tool {
-            name: "get_article".to_string(),
-            content: "z".repeat(500),
-        });
+        history.push(tool("get_article", "z".repeat(500)));
 
         let contents = contents(&history);
 
-        assert!(contents.iter().any(|text| text.starts_with("zzz")));
+        assert!(
+            contents.iter().any(|text| text.contains("zzz")),
+            "{contents:?}"
+        );
+    }
+
+    #[test]
+    fn an_orphaned_tool_result_is_restated_rather_than_lost() {
+        let mut history = History::new(64);
+        history.push(Turn::User("what is BGP".to_string()));
+        history.push(called("get_article"));
+        history.push(tool("get_article", "a routing protocol".to_string()));
+
+        let messages = history.messages("sys");
+        let roles: Vec<&str> = messages
+            .iter()
+            .map(|message| message["role"].as_str().unwrap_or_default())
+            .collect();
+
+        assert!(!roles.contains(&"tool"), "{roles:?}");
+        assert!(
+            contents(&history)
+                .iter()
+                .any(|text| text.contains("a routing protocol")),
+            "the fetched text has to survive in some form"
+        );
     }
 }

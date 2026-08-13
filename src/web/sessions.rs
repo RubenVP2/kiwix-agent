@@ -1,11 +1,14 @@
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use tokio::sync::Mutex;
 
 use crate::chat::history::History;
 
+pub type Shared = Arc<Mutex<History>>;
+
 pub struct Sessions {
-    stored: Mutex<VecDeque<(String, History)>>,
+    stored: Mutex<VecDeque<(String, Shared)>>,
     cap: usize,
     budget: usize,
 }
@@ -19,28 +22,26 @@ impl Sessions {
         }
     }
 
-    pub async fn take(&self, id: &str) -> History {
+    // Lends a handle rather than moving the history out and back: two questions arriving on one
+    // session used to each start from an empty history, and whichever finished last overwrote the
+    // other's turns. Now the second waits on the returned mutex.
+    pub async fn get(&self, id: &str) -> Shared {
         let mut stored = self.stored.lock().await;
 
-        match stored.iter().position(|(stored_id, _)| stored_id == id) {
-            Some(index) => {
-                stored
-                    .remove(index)
-                    .expect("the index came from a search")
-                    .1
-            }
-            None => History::new(self.budget),
+        if let Some(index) = stored.iter().position(|(stored_id, _)| stored_id == id) {
+            let entry = stored.remove(index).expect("the index came from a search");
+            let shared = Arc::clone(&entry.1);
+            stored.push_back(entry);
+            return shared;
         }
-    }
 
-    pub async fn put(&self, id: String, history: History) {
-        let mut stored = self.stored.lock().await;
-
-        stored.retain(|(existing, _)| existing != &id);
-        stored.push_back((id, history));
+        let shared: Shared = Arc::new(Mutex::new(History::new(self.budget)));
+        stored.push_back((id.to_string(), Arc::clone(&shared)));
         while stored.len() > self.cap {
             stored.pop_front();
         }
+
+        shared
     }
 }
 
@@ -50,47 +51,60 @@ mod tests {
 
     use crate::chat::history::Turn;
 
-    fn contents(history: &History) -> Vec<String> {
-        history
+    async fn contents(shared: &Shared) -> Vec<String> {
+        shared
+            .lock()
+            .await
             .messages("sys")
             .into_iter()
             .map(|message| message["content"].as_str().unwrap_or_default().to_string())
             .collect()
     }
 
+    async fn say(sessions: &Sessions, id: &str, text: &str) {
+        let shared = sessions.get(id).await;
+        shared.lock().await.push(Turn::User(text.to_string()));
+    }
+
     #[tokio::test]
     async fn an_unknown_identifier_starts_a_fresh_history() {
         let sessions = Sessions::new(8, 6_000);
 
-        let history = sessions.take("never-seen").await;
+        let history = sessions.get("never-seen").await;
 
-        assert_eq!(contents(&history), ["sys"]);
+        assert_eq!(contents(&history).await, ["sys"]);
     }
 
     #[tokio::test]
     async fn a_stored_history_comes_back_for_the_same_identifier() {
         let sessions = Sessions::new(8, 6_000);
-        let mut history = sessions.take("phone").await;
-        history.push(Turn::User("remember me".to_string()));
-        sessions.put("phone".to_string(), history).await;
+        say(&sessions, "phone", "remember me").await;
 
-        let restored = sessions.take("phone").await;
+        let restored = sessions.get("phone").await;
 
-        assert!(contents(&restored).contains(&"remember me".to_string()));
+        assert!(
+            contents(&restored)
+                .await
+                .contains(&"remember me".to_string())
+        );
     }
 
     #[tokio::test]
     async fn two_devices_keep_separate_histories() {
         let sessions = Sessions::new(8, 6_000);
-        let mut phone = sessions.take("phone").await;
-        phone.push(Turn::User("from the phone".to_string()));
-        sessions.put("phone".to_string(), phone).await;
+        say(&sessions, "phone", "from the phone").await;
 
-        let laptop = sessions.take("laptop").await;
+        let laptop = sessions.get("laptop").await;
 
-        assert!(!contents(&laptop).contains(&"from the phone".to_string()));
         assert!(
-            contents(&sessions.take("phone").await).contains(&"from the phone".to_string()),
+            !contents(&laptop)
+                .await
+                .contains(&"from the phone".to_string())
+        );
+        assert!(
+            contents(&sessions.get("phone").await)
+                .await
+                .contains(&"from the phone".to_string()),
             "the phone's own history did not survive"
         );
     }
@@ -99,53 +113,49 @@ mod tests {
     async fn the_least_recent_session_is_evicted_past_the_cap() {
         let sessions = Sessions::new(2, 6_000);
         for id in ["first", "second", "third"] {
-            let mut history = sessions.take(id).await;
-            history.push(Turn::User(id.to_string()));
-            sessions.put(id.to_string(), history).await;
+            say(&sessions, id, id).await;
         }
 
-        let first = sessions.take("first").await;
-        let third = sessions.take("third").await;
+        let first = sessions.get("first").await;
+        let third = sessions.get("third").await;
 
-        assert!(!contents(&first).contains(&"first".to_string()));
-        assert!(contents(&third).contains(&"third".to_string()));
+        assert!(!contents(&first).await.contains(&"first".to_string()));
+        assert!(contents(&third).await.contains(&"third".to_string()));
     }
 
     #[tokio::test]
     async fn touching_a_session_keeps_it_from_being_evicted() {
         let sessions = Sessions::new(2, 6_000);
         for id in ["first", "second"] {
-            let mut history = sessions.take(id).await;
-            history.push(Turn::User(id.to_string()));
-            sessions.put(id.to_string(), history).await;
+            say(&sessions, id, id).await;
         }
 
-        let mut first = sessions.take("first").await;
-        first.push(Turn::User("again".to_string()));
-        sessions.put("first".to_string(), first).await;
+        say(&sessions, "first", "again").await;
+        say(&sessions, "third", "third").await;
 
-        let mut third = sessions.take("third").await;
-        third.push(Turn::User("third".to_string()));
-        sessions.put("third".to_string(), third).await;
+        let first = sessions.get("first").await;
 
-        let first = sessions.take("first").await;
-
-        assert!(contents(&first).contains(&"again".to_string()));
+        assert!(contents(&first).await.contains(&"again".to_string()));
     }
 
     #[tokio::test]
-    async fn a_second_put_replaces_rather_than_duplicates_a_session() {
-        let sessions = Sessions::new(8, 6_000);
+    async fn concurrent_questions_on_one_session_both_land() {
+        let sessions = Arc::new(Sessions::new(8, 6_000));
 
-        let mut first = sessions.take("phone").await;
-        first.push(Turn::User("stale".to_string()));
-        sessions.put("phone".to_string(), first).await;
+        let writers: Vec<_> = ["first", "second"]
+            .into_iter()
+            .map(|text| {
+                let sessions = Arc::clone(&sessions);
+                tokio::spawn(async move { say(&sessions, "phone", text).await })
+            })
+            .collect();
+        for writer in writers {
+            writer.await.expect("the writer finishes");
+        }
 
-        let mut second = sessions.take("phone").await;
-        second.push(Turn::User("current".to_string()));
-        sessions.put("phone".to_string(), second).await;
-        sessions.put("phone".to_string(), History::new(6_000)).await;
+        let contents = contents(&sessions.get("phone").await).await;
 
-        assert_eq!(contents(&sessions.take("phone").await), ["sys"]);
+        assert!(contents.contains(&"first".to_string()), "{contents:?}");
+        assert!(contents.contains(&"second".to_string()), "{contents:?}");
     }
 }

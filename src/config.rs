@@ -30,6 +30,18 @@ pub const CHAT_MAX_ARTICLE_CHARS: usize = 2_000;
 
 pub const MAX_SESSIONS: usize = 8;
 
+// Floor for what is left of the context budget once the system prompt and the tool schemas are
+// deducted: below this, no conversation fits and every turn would be evicted as it arrives.
+pub const MIN_TURN_CHARS: usize = 512;
+
+// One question may claim this fraction of the context budget; the rest has to hold the answer and
+// whatever the tools return.
+pub const QUESTION_BUDGET_SHARE: usize = 4;
+
+pub const MIN_QUESTION_BYTES: usize = 512;
+
+pub const MAX_QUESTION_BYTES: usize = 8 * 1024;
+
 // Must be an origin: every request is built from an absolute path, which drops any base path.
 #[derive(Debug, Clone)]
 pub struct Config {

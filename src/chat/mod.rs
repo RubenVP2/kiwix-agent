@@ -12,7 +12,7 @@ use crate::config::Config;
 use crate::error::KiwixError;
 use crate::log_warn;
 use crate::server::KiwixServer;
-use history::{History, Turn};
+use history::{CalledTool, History, Turn};
 use llama::Llama;
 
 pub const SYSTEM_PROMPT: &str = "You answer questions using an offline library of ZIM archives. \
@@ -38,19 +38,36 @@ pub struct Chat {
     llama: Llama,
     tools: Vec<Value>,
     max_tool_rounds: u32,
+    fixed_chars: usize,
 }
 
 impl Chat {
     pub fn new(config: &Config, llama_url: &Url, max_tool_rounds: u32) -> Result<Self, KiwixError> {
+        let tools = tools::tool_schemas();
+        let fixed_chars = SYSTEM_PROMPT.len()
+            + tools
+                .iter()
+                .map(|tool| tool.to_string().len())
+                .sum::<usize>();
+
         Ok(Self {
             server: KiwixServer::new(config)?,
-            llama: Llama::new(llama_url, generation_timeout(config.timeout))?,
-            tools: tools::tool_schemas(),
+            llama: Llama::new(llama_url, stream_idle_timeout(config.timeout))?,
+            tools,
             max_tool_rounds,
+            fixed_chars,
         })
     }
 
+    // What every request carries before a single turn is added: the system prompt and the tool
+    // schemas. The caller subtracts it from the context budget, which otherwise overshoots by
+    // roughly 2.4 KB and can overflow a small context on the first question.
+    pub fn fixed_chars(&self) -> usize {
+        self.fixed_chars
+    }
+
     pub async fn answer(&self, history: &mut History, question: String, updates: Sender<Update>) {
+        let mark = history.mark();
         history.push(Turn::User(question));
 
         let (tokens, mut sink) = tokio::sync::mpsc::channel::<String>(64);
@@ -69,13 +86,18 @@ impl Chat {
         let connected = pump.await.unwrap_or(false);
 
         match outcome {
-            Ok(answer) => {
-                if connected && !answer.is_empty() {
-                    history.push(Turn::Assistant(answer));
-                }
+            Ok(answer) if connected && !answer.is_empty() => {
+                history.push(Turn::Assistant(answer));
+                let _ = updates.send(Update::Done).await;
+            }
+            // Nothing was delivered, so the exchange is rolled back rather than left as a question
+            // with no answer, which the next round would replay as unfinished business.
+            Ok(_) => {
+                history.rewind(mark);
                 let _ = updates.send(Update::Done).await;
             }
             Err(reason) => {
+                history.rewind(mark);
                 let _ = updates.send(Update::Failed(reason)).await;
             }
         }
@@ -102,6 +124,18 @@ impl Chat {
                 return Ok(completion.content);
             }
 
+            history.push(Turn::ToolCalls(
+                completion
+                    .tool_calls
+                    .iter()
+                    .map(|call| CalledTool {
+                        id: call.id.clone(),
+                        name: call.name.clone(),
+                        arguments: call.arguments.clone(),
+                    })
+                    .collect(),
+            ));
+
             for call in completion.tool_calls {
                 let sent = updates
                     .send(Update::Tool {
@@ -115,6 +149,7 @@ impl Chat {
 
                 let result = tools::dispatch(&self.server, &call.name, &call.arguments).await;
                 history.push(Turn::Tool {
+                    id: call.id,
                     name: call.name,
                     content: result,
                 });
@@ -126,6 +161,8 @@ impl Chat {
     }
 }
 
-fn generation_timeout(request: Duration) -> Duration {
+// Bounds silence between chunks, not the whole generation: a slow Pi answering at one token a
+// second is healthy, and `--timeout-secs` is sized for Kiwix requests rather than for inference.
+fn stream_idle_timeout(request: Duration) -> Duration {
     request.max(Duration::from_secs(300))
 }

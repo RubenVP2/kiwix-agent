@@ -269,7 +269,7 @@ async fn a_mid_stream_error_frame_is_an_error_not_a_truncated_answer() {
 }
 
 #[tokio::test]
-async fn a_non_success_status_is_an_error() {
+async fn a_non_success_status_carries_the_body_llama_server_sent() {
     let mock = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
@@ -278,11 +278,91 @@ async fn a_non_success_status_is_an_error() {
         .await;
 
     let (tx, _rx) = tokio::sync::mpsc::channel(64);
-    let result = llama_for(&mock)
+    let message = llama_for(&mock)
         .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .err()
+        .expect("a 500 fails the call")
+        .to_string();
+
+    assert!(message.contains("500"), "{message}");
+    assert!(message.contains("model not loaded"), "{message}");
+}
+
+#[tokio::test]
+async fn a_json_error_body_is_reported_by_its_message() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(400).set_body_raw(
+            r#"{"error":{"code":400,"message":"the request exceeds the available context size","type":"invalid_request_error"}}"#,
+            "application/json",
+        ))
+        .mount(&mock)
         .await;
 
-    assert!(result.is_err());
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let message = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .err()
+        .expect("a 400 fails the call")
+        .to_string();
+
+    assert!(
+        message.contains("exceeds the available context size"),
+        "{message}"
+    );
+    assert!(!message.contains("invalid_request_error"), "{message}");
+}
+
+#[tokio::test]
+async fn a_tool_call_delta_keeps_the_id_the_server_assigned() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_abc123","function":{"name":"list_books","arguments":"{}"}}]}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    assert_eq!(completion.tool_calls[0].id, "call_abc123");
+}
+
+#[tokio::test]
+async fn a_tool_call_with_no_id_is_given_one() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"list_books","arguments":"{}"}}]}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    assert!(
+        !completion.tool_calls[0].id.is_empty(),
+        "a tool result has nothing to reference without an id"
+    );
 }
 
 async fn collect(rx: &mut tokio::sync::mpsc::Receiver<Update>) -> Vec<Update> {
@@ -387,6 +467,97 @@ async fn a_tool_call_is_executed_and_its_result_returns_to_the_model() {
     assert_eq!(answer_text(&updates), "a PHP array");
 }
 
+// Without the assistant `tool_calls` turn the replay is not a valid OpenAI conversation: Qwen's
+// template tolerates a stray `tool` message, Mistral's raises on it.
+#[tokio::test]
+async fn the_replay_pairs_each_tool_result_with_the_call_it_answers() {
+    let kiwix = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(SEARCH_XML, "application/xml; charset=utf-8"),
+        )
+        .mount(&kiwix)
+        .await;
+
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_string_contains(r#""tool_calls""#))
+        .and(body_string_contains(r#""role":"tool""#))
+        .and(body_string_contains(r#""tool_call_id":"call_xyz""#))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"a PHP array"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_xyz","function":{"name":"search_articles","arguments":"{\"query\":\"php array\"}"}}]}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat_for(&kiwix, &llama, 4)
+        .answer(&mut history, "what is a php array".to_string(), tx)
+        .await;
+    let updates = collect(&mut rx).await;
+
+    assert_eq!(tools_called(&updates), ["search_articles"]);
+    assert_eq!(answer_text(&updates), "a PHP array");
+
+    let roles: Vec<String> = history
+        .messages("sys")
+        .into_iter()
+        .map(|message| message["role"].as_str().unwrap_or_default().to_string())
+        .collect();
+    assert_eq!(
+        roles,
+        ["system", "user", "assistant", "tool", "assistant"],
+        "{roles:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_answer_leaves_no_unanswered_question_behind() {
+    let kiwix = MockServer::start().await;
+    let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
+    let chat = Chat::new(&Config::new(kiwix_url), &unreachable_url(), 4).expect("the chat builds");
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat.answer(&mut history, "a question".to_string(), tx)
+        .await;
+
+    let contents: Vec<String> = history
+        .messages("sys")
+        .into_iter()
+        .map(|message| message["content"].as_str().unwrap_or_default().to_string())
+        .collect();
+
+    assert_eq!(contents, ["sys"]);
+}
+
+#[tokio::test]
+async fn the_context_budget_accounts_for_the_prompt_and_the_schemas() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+
+    let overhead = chat_for(&kiwix, &llama, 4).fixed_chars();
+
+    assert!(
+        overhead > 1_500,
+        "the system prompt and three tool schemas cannot be this small: {overhead}"
+    );
+}
+
 #[tokio::test]
 async fn a_model_that_only_calls_tools_is_cut_off_at_the_round_ceiling() {
     let kiwix = MockServer::start().await;
@@ -478,7 +649,9 @@ async fn a_browser_that_disconnects_stops_the_generation() {
         .map(|message| message["content"].as_str().unwrap_or_default().to_string())
         .collect();
 
-    assert_eq!(contents, ["sys", "count"]);
+    // Rolled back rather than left as a question with no answer, which the next round would
+    // replay to the model as unfinished business.
+    assert_eq!(contents, ["sys"]);
 }
 
 #[tokio::test]

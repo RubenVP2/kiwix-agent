@@ -23,7 +23,14 @@ rmcp = { version = "3.1", default-features = false, features = [
     "transport-io",
     "schemars",
 ] }
-tokio = { version = "1", features = ["macros", "rt", "io-std", "sync", "net"] }
+tokio = { version = "1", features = [
+    "macros",
+    "rt",
+    "io-std",
+    "sync",
+    "net",
+    "time",
+] }
 # No TLS, no HTTP/2, no charset: kiwix-serve is a local HTTP/1.1 origin serving UTF-8.
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
 hyper = { version = "1", default-features = false, features = ["server", "http1"] }

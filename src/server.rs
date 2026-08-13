@@ -119,12 +119,7 @@ impl KiwixServer {
 
         Ok(
             match self.client.article(&args.url, args.book.as_deref()).await {
-                Ok(body) if html::looks_like_html(&body) => succeeded(format::format_article(
-                    html::extract_article(&body).to_markdown(),
-                    offset,
-                    self.max_article_chars,
-                )),
-                Ok(body) => succeeded(format::format_article(body, offset, self.max_article_chars)),
+                Ok(body) => succeeded(self.render(body, offset).await),
                 // No request was made: the arguments did not name a fetchable article.
                 Err(ArticleError::Resolve(err)) => failed(err.to_string()),
                 Err(ArticleError::Kiwix(err)) => failed(
@@ -132,6 +127,20 @@ impl KiwixServer {
                 ),
             },
         )
+    }
+
+    // html5ever and html2text are synchronous and each allocate several times the article. Run
+    // inline on the current-thread runtime the chat mode uses, one parse stalls the accept loop
+    // and every answer already streaming.
+    async fn render(&self, body: String, offset: usize) -> String {
+        let max_article_chars = self.max_article_chars;
+
+        tokio::task::spawn_blocking(move || markdown(body, offset, max_article_chars))
+            .await
+            .unwrap_or_else(|err| {
+                log_warn!("rendering the article failed: {err}");
+                "The article could not be rendered.".to_string()
+            })
     }
 
     #[tool(
@@ -180,6 +189,15 @@ impl KiwixServer {
 
         format!("Failed to {action}: {}", err.user_message())
     }
+}
+
+fn markdown(body: String, offset: usize, max_article_chars: usize) -> String {
+    if html::looks_like_html(&body) {
+        let text = html::extract_article(&body).to_markdown();
+        return format::format_article(text, offset, max_article_chars);
+    }
+
+    format::format_article(body, offset, max_article_chars)
 }
 
 fn succeeded(text: String) -> CallToolResult {

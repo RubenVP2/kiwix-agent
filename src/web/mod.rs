@@ -4,21 +4,25 @@ pub mod sessions;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full, Limited, StreamBody};
 use hyper::body::Frame;
+use hyper::header::CONTENT_TYPE;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
-use hyper::{Method, Request, Response, StatusCode};
+use hyper::{HeaderMap, Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::net::TcpListener;
 
 use crate::chat::{Chat, Update};
-use crate::config::MAX_SESSIONS;
+use crate::config::{
+    MAX_QUESTION_BYTES, MAX_SESSIONS, MIN_QUESTION_BYTES, MIN_TURN_CHARS, QUESTION_BUDGET_SHARE,
+};
 use crate::log_info;
 use crate::log_warn;
 use queue::Gate;
@@ -26,7 +30,8 @@ use sessions::Sessions;
 
 const PAGE: &str = include_str!("index.html");
 
-const MAX_QUESTION_BYTES: usize = 8 * 1024;
+// Sustained EMFILE would otherwise turn the accept loop into a spin of failed syscalls and logs.
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 
 pub struct WebConfig {
     pub listen: SocketAddr,
@@ -45,14 +50,31 @@ pub struct State {
     chat: Chat,
     gate: Gate,
     sessions: Sessions,
+    max_question_bytes: usize,
 }
 
 impl State {
     pub fn new(chat: Chat, config: &WebConfig) -> Self {
+        // `--context-chars` bounds everything that reaches llama-server, so the system prompt and
+        // the tool schemas are taken out of it before the turns are given what is left.
+        let turns = config.context_chars.saturating_sub(chat.fixed_chars());
+        if turns < MIN_TURN_CHARS {
+            log_warn!(
+                "--context-chars {} leaves under {MIN_TURN_CHARS} characters for the conversation \
+                 after the {} the system prompt and tool schemas take",
+                config.context_chars,
+                chat.fixed_chars()
+            );
+        }
+
         Self {
-            chat,
             gate: Gate::new(config.max_concurrent, config.max_queued),
-            sessions: Sessions::new(MAX_SESSIONS, config.context_chars),
+            sessions: Sessions::new(MAX_SESSIONS, turns.max(MIN_TURN_CHARS)),
+            // A question that alone overruns the budget is refused up front rather than sent to be
+            // rejected by the model's context window.
+            max_question_bytes: (config.context_chars / QUESTION_BUDGET_SHARE)
+                .clamp(MIN_QUESTION_BYTES, MAX_QUESTION_BYTES),
+            chat,
         }
     }
 }
@@ -67,6 +89,7 @@ pub async fn serve(config: WebConfig, chat: Chat) -> Result<(), Box<dyn std::err
             Ok(accepted) => accepted,
             Err(err) => {
                 log_warn!("accept failed: {err}");
+                tokio::time::sleep(ACCEPT_BACKOFF).await;
                 continue;
             }
         };
@@ -108,7 +131,7 @@ fn page() -> Response<BoxBody<Bytes, Infallible>> {
         .expect("the page response is valid")
 }
 
-fn status(code: StatusCode, message: &str) -> Response<BoxBody<Bytes, Infallible>> {
+fn status(code: StatusCode, message: &'static str) -> Response<BoxBody<Bytes, Infallible>> {
     Response::builder()
         .status(code)
         .header("content-type", "text/plain; charset=utf-8")
@@ -116,8 +139,20 @@ fn status(code: StatusCode, message: &str) -> Response<BoxBody<Bytes, Infallible
         .expect("the status response is valid")
 }
 
-fn fixed(text: &str) -> BoxBody<Bytes, Infallible> {
-    Full::new(Bytes::from(text.to_string())).boxed()
+// `from_static`: the page and every status message are already in the binary, so serving one
+// needs no copy.
+fn fixed(text: &'static str) -> BoxBody<Bytes, Infallible> {
+    Full::new(Bytes::from_static(text.as_bytes())).boxed()
+}
+
+// Requiring the JSON content type keeps `/chat` out of the set of requests a browser will send
+// cross-origin without a preflight, which this server answers with a 404.
+fn is_json(headers: &HeaderMap) -> bool {
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(|raw| raw.split(';').next().unwrap_or(raw).trim())
+        .is_some_and(|essence| essence.eq_ignore_ascii_case("application/json"))
 }
 
 async fn ask<B>(state: Arc<State>, request: Request<B>) -> Response<BoxBody<Bytes, Infallible>>
@@ -125,7 +160,14 @@ where
     B: hyper::body::Body<Data = Bytes> + Send + 'static,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    let limited = Limited::new(request.into_body(), MAX_QUESTION_BYTES);
+    if !is_json(request.headers()) {
+        return status(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "expected content-type: application/json",
+        );
+    }
+
+    let limited = Limited::new(request.into_body(), state.max_question_bytes);
     let Ok(collected) = limited.collect().await else {
         return status(StatusCode::PAYLOAD_TOO_LARGE, "question too long");
     };
@@ -149,9 +191,9 @@ where
             return;
         };
 
-        let mut history = state.sessions.take(&ask.session).await;
+        let history = state.sessions.get(&ask.session).await;
+        let mut history = history.lock().await;
         state.chat.answer(&mut history, ask.message, updates).await;
-        state.sessions.put(ask.session, history).await;
     });
 
     let events = futures_util::stream::unfold(receiver, |mut receiver| async move {
