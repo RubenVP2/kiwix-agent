@@ -2,11 +2,14 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum KiwixError {
-    #[error("could not reach the Kiwix server: {0}")]
+    #[error("could not reach the server: {0}")]
     Transport(#[from] reqwest::Error),
 
     #[error("invalid URL: {0}")]
     Url(#[from] url::ParseError),
+
+    #[error("llama-server reported: {message}")]
+    Model { message: String },
 
     // The `<detail>` elements are the part that says why.
     #[error("Kiwix returned HTTP {status}: {message}")]

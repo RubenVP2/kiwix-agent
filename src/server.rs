@@ -50,7 +50,7 @@ pub struct KiwixServer {
     tool_router: ToolRouter<Self>,
 }
 
-#[tool_router]
+#[tool_router(vis = "pub(crate)")]
 impl KiwixServer {
     pub fn new(config: &Config) -> Result<Self, KiwixError> {
         Ok(Self {
@@ -65,7 +65,11 @@ impl KiwixServer {
              matches with title, URL and snippet; pass a result's URL to get_article. `book` \
              must be a Name from list_books (like `wikipedia_en_100`), not the dated name that \
              appears inside result URLs.",
-        annotations(title = "Search articles", read_only_hint = true, idempotent_hint = true)
+        annotations(
+            title = "Search articles",
+            read_only_hint = true,
+            idempotent_hint = true
+        )
     )]
     pub async fn search_articles(
         &self,
@@ -115,16 +119,7 @@ impl KiwixServer {
 
         Ok(
             match self.client.article(&args.url, args.book.as_deref()).await {
-                Ok(body) if html::looks_like_html(&body) => succeeded(format::format_article(
-                    html::extract_article(&body).to_markdown(),
-                    offset,
-                    self.max_article_chars,
-                )),
-                Ok(body) => succeeded(format::format_article(
-                    body,
-                    offset,
-                    self.max_article_chars,
-                )),
+                Ok(body) => succeeded(self.render(body, offset).await),
                 // No request was made: the arguments did not name a fetchable article.
                 Err(ArticleError::Resolve(err)) => failed(err.to_string()),
                 Err(ArticleError::Kiwix(err)) => failed(
@@ -132,6 +127,20 @@ impl KiwixServer {
                 ),
             },
         )
+    }
+
+    // html5ever and html2text are synchronous and each allocate several times the article. Run
+    // inline on the current-thread runtime the chat mode uses, one parse stalls the accept loop
+    // and every answer already streaming.
+    async fn render(&self, body: String, offset: usize) -> String {
+        let max_article_chars = self.max_article_chars;
+
+        tokio::task::spawn_blocking(move || markdown(body, offset, max_article_chars))
+            .await
+            .unwrap_or_else(|err| {
+                log_warn!("rendering the article failed: {err}");
+                "The article could not be rendered.".to_string()
+            })
     }
 
     #[tool(
@@ -180,6 +189,15 @@ impl KiwixServer {
 
         format!("Failed to {action}: {}", err.user_message())
     }
+}
+
+fn markdown(body: String, offset: usize, max_article_chars: usize) -> String {
+    if html::looks_like_html(&body) {
+        let text = html::extract_article(&body).to_markdown();
+        return format::format_article(text, offset, max_article_chars);
+    }
+
+    format::format_article(body, offset, max_article_chars)
 }
 
 fn succeeded(text: String) -> CallToolResult {
@@ -238,7 +256,10 @@ mod tests {
     #[test]
     fn get_article_schema_names_all_three_arguments() {
         let tools = KiwixServer::tool_router().list_all();
-        let get_article = tools.iter().find(|tool| tool.name == "get_article").unwrap();
+        let get_article = tools
+            .iter()
+            .find(|tool| tool.name == "get_article")
+            .unwrap();
 
         let schema = serde_json::to_string(&get_article.input_schema).unwrap();
         for property in ["url", "book", "offset"] {

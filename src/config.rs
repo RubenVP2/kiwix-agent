@@ -4,7 +4,7 @@ use url::Url;
 
 pub const DEFAULT_KIWIX_URL: &str = "http://localhost:8080";
 
-pub const USER_AGENT: &str = concat!("kiwix-mcp-server/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("kiwix-agent/", env!("CARGO_PKG_VERSION"));
 
 pub const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
@@ -13,6 +13,34 @@ pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 
 // One article page ≈ 2,500 tokens: enough to read from, small enough for a small context window.
 pub const DEFAULT_MAX_ARTICLE_CHARS: usize = 10_000;
+
+pub const DEFAULT_LLAMA_URL: &str = "http://localhost:8081";
+
+pub const DEFAULT_LISTEN: &str = "0.0.0.0:9000";
+
+pub const DEFAULT_CONTEXT_CHARS: usize = 6_000;
+
+pub const DEFAULT_MAX_TOOL_ROUNDS: u32 = 4;
+
+pub const DEFAULT_MAX_CONCURRENT: usize = 1;
+
+pub const DEFAULT_MAX_QUEUED: usize = 4;
+
+pub const CHAT_MAX_ARTICLE_CHARS: usize = 2_000;
+
+pub const MAX_SESSIONS: usize = 8;
+
+// Floor for what is left of the context budget once the system prompt and the tool schemas are
+// deducted: below this, no conversation fits and every turn would be evicted as it arrives.
+pub const MIN_TURN_CHARS: usize = 512;
+
+// One question may claim this fraction of the context budget; the rest has to hold the answer and
+// whatever the tools return.
+pub const QUESTION_BUDGET_SHARE: usize = 4;
+
+pub const MIN_QUESTION_BYTES: usize = 512;
+
+pub const MAX_QUESTION_BYTES: usize = 8 * 1024;
 
 // Must be an origin: every request is built from an absolute path, which drops any base path.
 #[derive(Debug, Clone)]

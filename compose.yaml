@@ -1,0 +1,67 @@
+name: kiwix-agent
+
+services:
+  kiwix:
+    image: ghcr.io/kiwix/kiwix-serve:latest
+    command: ${ZIM_FILE:-wikipedia_en_climate-change_mini_2026-07.zim}
+    volumes:
+      - ./zim:/data:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    mem_limit: ${KIWIX_MEM:-64m}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/catalog/v2/entries"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command:
+      - --hf-repo
+      - ${LLAMA_MODEL:-Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M}
+      - --jinja
+      - --port
+      - "8081"
+      - --ctx-size
+      - ${LLAMA_CTX:-2048}
+      - --threads
+      - ${LLAMA_THREADS:-4}
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
+    ports:
+      - "127.0.0.1:8081:8081"
+    mem_limit: ${LLAMA_MEM:-400m}
+    cpus: ${LLAMA_CPUS:-4}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 600s
+
+  agent:
+    build: .
+    environment:
+      KIWIX_URL: http://kiwix:8080
+      LLAMA_URL: http://llama:8081
+      KIWIX_LISTEN: 0.0.0.0:9000
+      KIWIX_CONTEXT_CHARS: ${KIWIX_CONTEXT_CHARS:-6000}
+      KIWIX_MAX_TOOL_ROUNDS: ${KIWIX_MAX_TOOL_ROUNDS:-4}
+      KIWIX_MAX_ARTICLE_CHARS: ${KIWIX_MAX_ARTICLE_CHARS:-2000}
+      RUST_LOG: ${RUST_LOG:-}
+    ports:
+      - "${AGENT_BIND:-127.0.0.1}:9000:9000"
+    mem_limit: ${AGENT_MEM:-48m}
+    # Healthy, not started: llama-server accepts connections well before the model is resident, so
+    # waiting on the port alone means the first question fails while the weights are still loading.
+    depends_on:
+      kiwix:
+        condition: service_healthy
+      llama:
+        condition: service_healthy
+
+volumes:
+  llama-cache:

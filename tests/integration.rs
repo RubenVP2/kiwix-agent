@@ -6,9 +6,9 @@ use url::Url;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use kiwix_mcp_server::config::MAX_BODY_BYTES;
-use kiwix_mcp_server::server::{GetArticleArgs, SearchArticlesArgs};
-use kiwix_mcp_server::{Config, KiwixServer};
+use kiwix_agent::config::MAX_BODY_BYTES;
+use kiwix_agent::server::{GetArticleArgs, SearchArticlesArgs};
+use kiwix_agent::{Config, KiwixServer};
 
 const SEARCH_XML: &str = include_str!("fixtures/search_php_array.xml");
 const CATALOG_XML: &str = include_str!("fixtures/catalog_entries.xml");
@@ -449,7 +449,10 @@ async fn get_article_truncates_a_long_article_and_resumes_at_the_offset() {
     assert!(length <= 10_200, "{length} chars came back");
     assert!(first_text.contains("Pass offset="), "{first_text}");
 
-    let tail = first_text.rsplit_once("offset=").expect("notice names an offset").1;
+    let tail = first_text
+        .rsplit_once("offset=")
+        .expect("notice names an offset")
+        .1;
     let digits: String = tail.chars().take_while(char::is_ascii_digit).collect();
     let offset: usize = digits.parse().expect("offset is a number");
 
@@ -814,7 +817,10 @@ async fn list_books_reports_a_catalog_that_does_not_parse() {
     let text = text_of(&result);
 
     assert_eq!(result.is_error, Some(true), "{text}");
-    assert!(text.contains("could not parse the catalog response"), "{text}");
+    assert!(
+        text.contains("could not parse the catalog response"),
+        "{text}"
+    );
 }
 
 #[tokio::test]
