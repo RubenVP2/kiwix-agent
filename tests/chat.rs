@@ -1,3 +1,5 @@
+#![cfg(feature = "chat")]
+
 use std::time::Duration;
 
 use serde_json::json;

@@ -79,11 +79,3 @@ strip = true
 # full optimization where "s" would throttle the hot path.
 [profile.release.package.html5ever]
 opt-level = 3
-
-[[test]]
-name = "chat"
-required-features = ["chat"]
-
-[[test]]
-name = "web"
-required-features = ["chat"]

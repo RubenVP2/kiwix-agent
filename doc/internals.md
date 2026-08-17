@@ -51,9 +51,10 @@ cargo build --release --no-default-features
 ```
 
 The two `--no-default-features` lines are the only guard on the MCP-only build. `tests/chat.rs` and
-`tests/web.rs` declare `required-features = ["chat"]`, so cargo skips them there; `tests/integration.rs`
-runs in both configurations. Without the light clippy run, a stale import in `src/main.rs` would
-surface only when someone finally tried the build.
+`tests/web.rs` open with `#![cfg(feature = "chat")]`, so with the feature off they compile down to
+empty test binaries instead of being skipped by cargo; `tests/integration.rs` runs in both
+configurations. Without the light clippy run, a stale import in `src/main.rs` would surface only when
+someone finally tried the build.
 
 `tests/fixtures/` holds payloads captured verbatim from a live Kiwix instance: an OpenSearch feed,
 an OPDS feed, a rejection body, and two ZIM articles with very different markup. The integration
