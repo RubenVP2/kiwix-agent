@@ -1,3 +1,4 @@
+#[cfg(feature = "chat")]
 pub mod chat;
 pub mod config;
 pub mod error;
@@ -8,6 +9,7 @@ pub mod log;
 pub mod server;
 pub mod text;
 pub mod units;
+#[cfg(feature = "chat")]
 pub mod web;
 
 pub use config::Config;

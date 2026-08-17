@@ -4,12 +4,14 @@ use std::time::Duration;
 use rmcp::{ServiceExt, transport::stdio};
 use url::Url;
 
+#[cfg(feature = "chat")]
 use kiwix_agent::chat::Chat;
 use kiwix_agent::config::{
     CHAT_MAX_ARTICLE_CHARS, DEFAULT_CONTEXT_CHARS, DEFAULT_KIWIX_URL, DEFAULT_LISTEN,
     DEFAULT_LLAMA_URL, DEFAULT_MAX_ARTICLE_CHARS, DEFAULT_MAX_CONCURRENT, DEFAULT_MAX_QUEUED,
     DEFAULT_MAX_TOOL_ROUNDS, DEFAULT_TIMEOUT_SECS,
 };
+#[cfg(feature = "chat")]
 use kiwix_agent::web::WebConfig;
 use kiwix_agent::{Config, KiwixServer, log_info};
 
@@ -22,6 +24,7 @@ struct Options {
 }
 
 #[cfg_attr(test, derive(Debug))]
+#[cfg_attr(not(feature = "chat"), allow(dead_code))]
 struct ChatOptions {
     kiwix: Options,
     llama_url: Url,
@@ -41,25 +44,38 @@ enum Action {
 }
 
 fn help() -> String {
+    let chat_command = if cfg!(feature = "chat") {
+        "\x20 chat                       Serve a browser chat page backed by llama-server\n"
+    } else {
+        ""
+    };
+    let chat_options = if cfg!(feature = "chat") {
+        format!(
+            "\nChat mode options:\n\
+             \x20 --llama-url <URL>          Base URL of llama-server [env: LLAMA_URL] [default: {DEFAULT_LLAMA_URL}]\n\
+             \x20 --listen <ADDR>            Address to serve the page on [env: KIWIX_LISTEN] [default: {DEFAULT_LISTEN}]\n\
+             \x20 --context-chars <N>        Characters sent to llama-server, system prompt and tool schemas included [env: KIWIX_CONTEXT_CHARS] [default: {DEFAULT_CONTEXT_CHARS}]\n\
+             \x20 --max-tool-rounds <N>      Tool calls per question [env: KIWIX_MAX_TOOL_ROUNDS] [default: {DEFAULT_MAX_TOOL_ROUNDS}]\n\
+             \x20 --max-concurrent <N>       Answers generated at once [env: KIWIX_MAX_CONCURRENT] [default: {DEFAULT_MAX_CONCURRENT}]\n\
+             \x20 --max-queued <N>           Questions waiting for a slot [env: KIWIX_MAX_QUEUED] [default: {DEFAULT_MAX_QUEUED}]\n"
+        )
+    } else {
+        String::new()
+    };
+
     format!(
         "Offline ZIM content served by kiwix-serve, for an MCP client or a browser.\n\n\
          Usage: kiwix-agent <COMMAND> [OPTIONS]\n\n\
          Commands:\n\
          \x20 mcp                        Serve the tools over JSON-RPC on stdio\n\
-         \x20 chat                       Serve a browser chat page backed by llama-server\n\n\
+         {chat_command}\n\
          Options:\n\
          \x20 --kiwix-url <URL>          Base URL of kiwix-serve [env: KIWIX_URL] [default: {DEFAULT_KIWIX_URL}]\n\
          \x20 --timeout-secs <SECS>      Request timeout, at least 1 [env: KIWIX_TIMEOUT_SECS] [default: {DEFAULT_TIMEOUT_SECS}]\n\
          \x20 --max-article-chars <N>    Longest article page get_article returns, at least 1 [env: KIWIX_MAX_ARTICLE_CHARS] [default: {DEFAULT_MAX_ARTICLE_CHARS}, {CHAT_MAX_ARTICLE_CHARS} in chat mode]\n\
          \x20 -h, --help                 Print help\n\
-         \x20 -V, --version              Print version\n\n\
-         Chat mode options:\n\
-         \x20 --llama-url <URL>          Base URL of llama-server [env: LLAMA_URL] [default: {DEFAULT_LLAMA_URL}]\n\
-         \x20 --listen <ADDR>            Address to serve the page on [env: KIWIX_LISTEN] [default: {DEFAULT_LISTEN}]\n\
-         \x20 --context-chars <N>        Characters sent to llama-server, system prompt and tool schemas included [env: KIWIX_CONTEXT_CHARS] [default: {DEFAULT_CONTEXT_CHARS}]\n\
-         \x20 --max-tool-rounds <N>      Tool calls per question [env: KIWIX_MAX_TOOL_ROUNDS] [default: {DEFAULT_MAX_TOOL_ROUNDS}]\n\
-         \x20 --max-concurrent <N>       Answers generated at once [env: KIWIX_MAX_CONCURRENT] [default: {DEFAULT_MAX_CONCURRENT}]\n\
-         \x20 --max-queued <N>           Questions waiting for a slot [env: KIWIX_MAX_QUEUED] [default: {DEFAULT_MAX_QUEUED}]\n"
+         \x20 -V, --version              Print version\n\
+         {chat_options}"
     )
 }
 
@@ -247,6 +263,7 @@ async fn main() {
 
     let options = match parse(&argv, |name| std::env::var(name).ok()) {
         Ok(Action::Mcp(options)) => options,
+        #[cfg(feature = "chat")]
         Ok(Action::Chat(options)) => {
             kiwix_agent::log::init_from_env();
 
@@ -259,6 +276,13 @@ async fn main() {
                 std::process::exit(1);
             }
             return;
+        }
+        #[cfg(not(feature = "chat"))]
+        Ok(Action::Chat(_options)) => {
+            eprintln!(
+                "error: this build has no chat mode; rebuild with `cargo build --release --features chat`"
+            );
+            std::process::exit(2);
         }
         Ok(Action::Help) => return print!("{}", help()),
         Ok(Action::Version) => return println!("kiwix-agent {}", env!("CARGO_PKG_VERSION")),
@@ -290,6 +314,7 @@ async fn serve(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[cfg(feature = "chat")]
 async fn chat(config: &Config, options: &ChatOptions) -> Result<(), Box<dyn std::error::Error>> {
     let chat = Chat::new(config, &options.llama_url, options.max_tool_rounds)?;
     let web = WebConfig {
@@ -467,6 +492,17 @@ mod tests {
 
         assert!(matches!(parse(&help, |_| None), Ok(Action::Help)));
         assert!(matches!(parse(&version, |_| None), Ok(Action::Version)));
+    }
+
+    #[test]
+    fn help_lists_chat_only_when_the_feature_is_on() {
+        let text = help();
+
+        assert_eq!(text.contains("Chat mode options"), cfg!(feature = "chat"));
+        assert_eq!(
+            text.contains("Serve a browser chat page"),
+            cfg!(feature = "chat")
+        );
     }
 
     fn run_chat(args: &[&str]) -> Result<ChatOptions, String> {

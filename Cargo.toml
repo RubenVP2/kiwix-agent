@@ -14,6 +14,16 @@ path = "src/lib.rs"
 name = "kiwix-agent"
 path = "src/main.rs"
 
+[features]
+default = ["chat"]
+chat = [
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:http-body-util",
+    "dep:bytes",
+    "dep:futures-util",
+]
+
 [dependencies]
 # default-features off: the defaults add a second base64 (0.23 next to reqwest's 0.22) that
 # nothing here uses — every tool result is a text block.
@@ -33,11 +43,16 @@ tokio = { version = "1", features = [
 ] }
 # No TLS, no HTTP/2, no charset: kiwix-serve is a local HTTP/1.1 origin serving UTF-8.
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
-hyper = { version = "1", default-features = false, features = ["server", "http1"] }
-hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
-http-body-util = "0.1"
-futures-util = { version = "0.3", default-features = false }
-bytes = "1"
+hyper = { version = "1", default-features = false, features = [
+    "server",
+    "http1",
+], optional = true }
+hyper-util = { version = "0.1", default-features = false, features = [
+    "tokio",
+], optional = true }
+http-body-util = { version = "0.1", optional = true }
+futures-util = { version = "0.3", default-features = false, optional = true }
+bytes = { version = "1", optional = true }
 serde_json = "1"
 roxmltree = "0.21"
 # default-features off: the default `main` feature exists for scraper's own CLI binary and
@@ -64,3 +79,11 @@ strip = true
 # full optimization where "s" would throttle the hot path.
 [profile.release.package.html5ever]
 opt-level = 3
+
+[[test]]
+name = "chat"
+required-features = ["chat"]
+
+[[test]]
+name = "web"
+required-features = ["chat"]
