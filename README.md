@@ -48,7 +48,7 @@ kiwix-serve --port=8080 wikipedia_en_climate-change_mini_2026-07.zim
 ```
 
 That archive is a climate change selection, which is also the boundary of what the agent can answer.
-[Choosing a ZIM](#choosing-a-zim) covers the other ones and the mistakes they save you.
+[Choosing a ZIM](doc/zim.md) covers the other ones and the mistakes they save you.
 
 Chat mode additionally needs a running `llama-server` ([llama.cpp](https://github.com/ggml-org/llama.cpp))
 with a model whose chat template supports tool calls, started with `--jinja` so it uses that
@@ -75,7 +75,7 @@ docker compose logs -f llama   # the first start pulls ~400 MB of weights
 Then open `http://localhost:9000`. `zim/` is mounted read-only: the host writes the archives and the
 container only reads them, which is also the only arrangement that works, since the image runs as uid
 1001 and cannot write to a bind mount owned by the host user. `ZIM_FILE` picks which archive in
-`zim/` to serve, and defaults to that mini Wikipedia. [Choosing a ZIM](#choosing-a-zim) is the section
+`zim/` to serve, and defaults to that mini Wikipedia. [Choosing a ZIM](doc/zim.md) is the section
 to read before wondering why an answer came back empty.
 
 The three containers are capped to the 512 MB of a Pi Zero 2W, 400 for the model and 64 and 48 for
@@ -102,7 +102,7 @@ docker compose run --rm -T agent mcp
 turn countable. Only `debug` and `trace` turn it on.
 
 A container on macOS has no access to Metal, so llama.cpp falls back to CPU, and the figures under
-[Footprint](#footprint) are not measurable across a Linux VM. The memory caps have a subtler limit:
+[Footprint](doc/internals.md#footprint) are not measurable across a Linux VM. The memory caps have a subtler limit:
 they say what fits without saying what missing costs. Qwen2.5-0.5B-Instruct at Q4_K_M is a 469 MB file
 in a 400 MB cgroup, so it spends the whole run against its ceiling, 109,067 hits against the limit and
 six million file refaults, yet it is never OOM-killed and still answers at 16 tokens per second. The
@@ -111,82 +111,6 @@ ceiling gets in the way of a session.
 
 The chat page still has no login. `AGENT_BIND=0.0.0.0` publishes it on the LAN to test from a phone,
 under the same caveat as `--listen` below.
-
-## Choosing a ZIM
-
-The archive decides what the agent can answer, so it is the first thing to check when a reply comes
-back empty. The default is a selection, not an encyclopedia: 20,144 climate change articles in
-English. Ask who invented electricity and nothing comes back, because no article on Tesla is in
-there. Counted against the running default:
-
-| Search pattern | Hits |
-| --- | --- |
-| `electricity` | 3 |
-| `electricity generation` | 3 |
-| `électricité` | 1, and it is "G8 Climate Change Roundtable" |
-| `Nikola Tesla` | 0 |
-| `qui a inventé l'électricité` | 0 |
-
-Two traps hide in that table. Kiwix indexes full text in the language of the archive, so a French
-question finds nothing in an English one even on a subject it covers well. The system prompt asks the
-model to answer in the language of the question and says nothing about which language to search in,
-so a small model will query in the wrong one and read the empty result as an answer. And a subject
-the corpus never heard of returns zero rather than something approximate, which is the intended
-behaviour for an offline library but reads like a broken agent.
-
-The variant suffix matters as much as the subject. `mini` keeps only the lead section of each
-article: the sample above is 1,911 characters of text, and chat mode truncates `get_article` at
-2,000, so a whole `mini` article fits in one page and the model never sees a body. `nopic` carries
-the full text without images, `maxi` adds the images.
-
-Before blaming the tool loop, ask the archive directly:
-
-```bash
-curl -s 'http://localhost:8080/search?pattern=electricity&format=xml&pageLength=3'
-```
-
-Sizes below are from the 2026 dumps listed at <https://download.kiwix.org/zim/wikipedia/>, where the
-dates move on:
-
-| Archive | Size | Contents |
-| --- | --- | --- |
-| `wikipedia_en_climate-change_mini_2026-07.zim` | 12 MB | the default, lead sections only |
-| `wikipedia_en_climate-change_maxi_2026-07.zim` | 207 MB | same selection, full articles and images |
-| `wikipedia_en_simple_all_mini_2026-05.zim` | 447 MB | all of Simple English Wikipedia, lead sections |
-| `wikipedia_en_simple_all_nopic_2026-05.zim` | 937 MB | all of Simple English Wikipedia, full text |
-| `wikipedia_en_all_mini_2026-06.zim` | 12 GB | all of English Wikipedia, lead sections |
-| `wikipedia_en_all_nopic_2026-06.zim` | 49 GB | all of English Wikipedia, full text |
-| `wikipedia_en_all_maxi_2026-02.zim` | 115 GB | all of English Wikipedia with images |
-
-Simple English is the useful middle ground: a general encyclopedia that does answer who invented
-electricity, under a gigabyte, in prose short enough for a small model to summarise.
-
-Installing another one is a download and a restart:
-
-```bash
-curl -L --output-dir zim -O \
-  https://download.kiwix.org/zim/wikipedia/wikipedia_en_simple_all_nopic_2026-05.zim
-ZIM_FILE=wikipedia_en_simple_all_nopic_2026-05.zim docker compose up -d kiwix
-```
-
-`ZIM_FILE` holds a filename, not a path, because `zim/` is mounted at `/data` and that is the
-container's working directory. Write the line in `.env` to make it the default of every `up`.
-
-Whitespace splits `ZIM_FILE`, so one server can carry several archives:
-
-```bash
-ZIM_FILE="wikipedia_en_climate-change_maxi_2026-07.zim wikipedia_en_simple_all_nopic_2026-05.zim" \
-  docker compose up -d kiwix
-```
-
-`list_books` then returns both, and the model narrows a search with `book`. One caveat: the book name
-comes from inside the archive rather than from the filename, so two dumps of the same corpus both
-answer to `wikipedia_en_climate-change` and `book` cannot tell them apart. Keep one date per corpus.
-
-Archive size is not memory. kiwix-serve maps the file instead of loading it, and sits at 15 MB of its
-64 MB cap while serving the 12 MB default. A large archive should mean more page cache churn under
-`KIWIX_MEM` rather than a larger resident set, though nothing here measured that. Disk is the real
-cost, which is why `zim/` is git-ignored.
 
 ## Chat mode
 
@@ -329,51 +253,6 @@ instance, but the request stops at any `Location` header that points off the con
 
 Chat mode calls these same three tools in-process, over the same guardrails: there's no separate
 HTTP hop between the two.
-
-## How it talks to Kiwix
-
-Search reads `/search?...&format=xml` as the OpenSearch feed it is, rather than scraping the HTML
-viewer page. The catalogue comes from `/catalog/v2/entries` as OPDS Atom, which is what carries
-each book's usable `Name`. It is cached for a minute: the feed only changes when kiwix-serve
-restarts with other ZIMs, and without the cache the recovery text after a refused all-books
-search would re-download megabytes of XML. The plain `/catalog` endpoint does not exist, and the
-UUID it would be tempting to use is rejected by `books.name`. Articles come from the public `/raw/<book>/content/<path>` and are
-rendered through an html5ever DOM.
-
-## Footprint
-
-The Pi Zero 2W has 512 MB of RAM and boots off an SD card, so the build is tuned for size and idle
-memory rather than throughput:
-
-- `opt-level = "s"` with fat LTO, one codegen unit, `panic = "abort"` and symbols stripped.
-  html5ever alone is built `-O3`: it parses every article, and the exception costs 16 KB of
-  binary.
-- A current-thread tokio runtime. The server talks to one MCP client over stdio, so a worker pool
-  sized to the core count would only cost thread stacks.
-- reqwest without TLS, HTTP/2 or charset decoding, which keeps rustls and its bundled crypto
-  library out of the tree. Bodies are streamed and decoded as UTF-8, which is all kiwix-serve emits.
-- The binary parses its own arguments and writes its own log lines instead of pulling in clap and
-  tracing-subscriber.
-
-Measured on an arm64 macOS development machine, not the Pi itself, since target triple, libc and
-linker differences make cross-platform figures unreliable:
-
-- **Release binary: 2,640,624 bytes**, adding chat mode on top of an already-optimized ~2.4 MB
-  stdio-only build.
-- **Idle RSS: 2,800 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
-  2,976 KB after serving one page request.
-
-## Tests
-
-```bash
-cargo test
-cargo clippy --all-targets -- -D warnings
-```
-
-`tests/fixtures/` holds payloads captured verbatim from a live Kiwix instance: an OpenSearch feed,
-an OPDS feed, a rejection body, and two ZIM articles with very different markup. The integration
-tests replay those through a `wiremock` stub and match on the query parameters, so a regression in
-the request shape fails the build instead of showing up as empty results at runtime.
 
 ## License
 
