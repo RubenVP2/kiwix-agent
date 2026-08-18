@@ -12,6 +12,9 @@ docker compose up -d --build
 docker compose logs -f llama   # the first start pulls ~400 MB of weights
 ```
 
+`agent` waits for both other services to report healthy, and llama only does once the weights are
+resident, so a first start leaves the chat page down for minutes rather than seconds.
+
 Then open `http://localhost:9000`. `zim/` is mounted read-only: the host writes the archives and the
 container only reads them, which is also the only arrangement that works, since the image runs as uid
 10001 and cannot write to a bind mount owned by the host user. `ZIM_FILE` picks which archive in
@@ -28,12 +31,17 @@ rest. A `.env` file next to `compose.yaml` overrides any of it:
 | `LLAMA_MEM` | `400m` | memory cap on llama-server |
 | `KIWIX_MEM` | `64m` | memory cap on kiwix-serve |
 | `AGENT_MEM` | `48m` | memory cap on both `agent` and `mcp` |
-| `LLAMA_CPUS` | `4` | cores for llama-server, matching the Pi |
+| `LLAMA_CPUS` | `4` | CPU quota for llama-server, matching the Pi |
 | `LLAMA_CTX` | `2048` | context window |
 | `LLAMA_THREADS` | `4` | threads llama-server uses |
 | `LLAMA_MODEL` | `Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M` | model pulled from Hugging Face |
 | `AGENT_BIND` | `127.0.0.1` | address the chat page is published on |
+| `KIWIX_CONTEXT_CHARS` | `6000` | character budget, see [Chat mode](chat.md) |
+| `KIWIX_MAX_TOOL_ROUNDS` | `4` | tool rounds one question may take |
 | `KIWIX_MAX_ARTICLE_CHARS` | `10000` for `mcp`, `2000` for the chat agent | longest article slice a tool returns; setting it in `.env` moves both defaults together, not just one |
+
+`--timeout-secs`, `--max-concurrent` and `--max-queued` have no variable of their own, so they keep
+their defaults in the container whatever `.env` says.
 
 `RUST_LOG` passes through to the container, so `RUST_LOG=debug docker compose up -d agent` followed by
 `docker compose logs -f agent` shows one line per outgoing call and makes the tool rounds of a chat

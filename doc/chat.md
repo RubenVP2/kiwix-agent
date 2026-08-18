@@ -14,7 +14,7 @@ flowchart LR
         llama["llama-server"]
         kiwix["kiwix-serve"]
         chat -->|"/v1/chat/completions"| llama
-        chat -->|"/search /catalog /raw"| kiwix
+        chat -->|"/search /catalog/v2/entries /raw"| kiwix
         kiwix --> zim[("ZIM archives")]
     end
 ```
@@ -36,15 +36,21 @@ answer as it's generated:
 
 ```mermaid
 flowchart TD
-    q["Question"] --> post["POST /v1/chat/completions<br/>3 tool schemas, stream"]
+    browser["Browser"] -->|"POST /chat"| check{"JSON, size, shape"}
+    check -->|no| reject["415 / 413 / 400"]
+    check -->|yes| gate{"Free slot?"}
+    gate -->|"queue full"| full["error event"]
+    gate -->|waiting| queued["queued event, then a slot"]
+    queued --> history
+    gate -->|yes| history["Session history, within budget"]
+    history --> post["POST /v1/chat/completions<br/>3 tool schemas, stream"]
     post --> branch{"Model returns"}
-    branch -->|text| stream["Stream tokens to the browser"]
-    stream --> done["Done"]
-    branch -->|tool call| guard{"Round ceiling reached?"}
-    guard -->|yes| cut["Stop, return what we have"]
-    guard -->|no| run["Call the tool in-process"]
-    run --> feed["Append the result, within budget"]
-    feed --> post
+    branch -->|"text only"| tokens["token events"]
+    tokens --> done["done event"]
+    branch -->|"tool calls"| guard{"Rounds left?"}
+    guard -->|no| cut["'try a narrower question', then done"]
+    guard -->|yes| run["tool event, then dispatch in-process"]
+    run --> post
 ```
 
 ```bash
@@ -71,18 +77,22 @@ reach that address can ask it questions. That's fine on a home LAN behind a rout
 
 A browser posts `{"session", "message"}` to `/chat` as `application/json` and reads back
 `text/event-stream` events: `{"queued": N}` while waiting for a free slot, `{"tool": name,
-"arguments": ...}` when the model calls a tool, `{"token": "..."}` per generated token, then
-`{"done": true}` or `{"error": "..."}`. The JSON content type is required rather than sniffed,
-which is what keeps another origin's page from posting here without a preflight this server never
-answers. One question may claim a quarter of `--context-chars`, between 512 bytes and 8 KB.
+"arguments": "..."}` when the model calls a tool, where `arguments` is the raw JSON string it
+produced, `{"token": "..."}` per generated token, then `{"done": true}` or `{"error": "..."}`. The
+JSON content type is required rather than sniffed, which is what keeps another origin's page from
+posting here without a preflight this server never answers: a request without it gets a 415, an
+oversized body a 413, and a body that isn't that pair of fields a 400. A question may claim a
+quarter of `--context-chars`, between 512 bytes and 8 KB.
 
-Each browser keeps its own conversation (up to 8 at a time). `--context-chars` bounds everything
-sent to llama-server, so the system prompt and the tool schemas come out of it first and the turns
-share what is left: oldest tool results dropped first, then oldest turns. An exchange that fails
-or whose browser disappears is rolled back rather than left as a question with no answer. A
+Each browser keeps its own conversation, up to 8 of them at a time on the server, and the page
+replays its last 40 turns from `localStorage`, because the server remembers a conversation across a
+reload and the reader should see what the model still answers from. `--context-chars` bounds
+everything sent to llama-server, so the system prompt and the tool schemas come out of it first and
+the turns share what is left: oldest tool results dropped first, then oldest turns. An exchange that
+fails or whose browser disappears is rolled back rather than left as a question with no answer. A
 question needing more than `--max-tool-rounds` rounds is cut off with a "try a narrower question"
-message instead of looping forever, and one past `--max-queued` already waiting for a free slot
-among `--max-concurrent` is refused outright rather than queued indefinitely.
+message instead of looping forever, and one arriving past `--max-queued` already waiting for a free
+slot among `--max-concurrent` is turned away with an `error` event rather than queued indefinitely.
 
 `--timeout-secs` sizes Kiwix requests. Generation is bounded by silence instead — five minutes
 without a token, or `--timeout-secs` if that is longer — because a total deadline would cut off a

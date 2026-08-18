@@ -7,8 +7,9 @@ viewer page. The catalogue comes from `/catalog/v2/entries` as OPDS Atom, which 
 each book's usable `Name`. It is cached for a minute: the feed only changes when kiwix-serve
 restarts with other ZIMs, and without the cache the recovery text after a refused all-books
 search would re-download megabytes of XML. The plain `/catalog` endpoint does not exist, and the
-UUID it would be tempting to use is rejected by `books.name`. Articles come from the public `/raw/<book>/content/<path>` and are
-rendered through an html5ever DOM.
+UUID it would be tempting to use is rejected by `books.name`. Articles come from the public
+`/raw/<book>/content/<path>`, falling back to the private `/content/<book>/<path>` on a 404 because
+a book root has no `/raw` form, and are rendered through an html5ever DOM.
 
 ## Footprint
 
@@ -18,8 +19,9 @@ memory rather than throughput:
 - `opt-level = "s"` with fat LTO, one codegen unit, `panic = "abort"` and symbols stripped.
   html5ever alone is built `-O3`: it parses every article, and the exception costs 16 KB of
   binary.
-- A current-thread tokio runtime. The server talks to one MCP client over stdio, so a worker pool
-  sized to the core count would only cost thread stacks.
+- A current-thread tokio runtime, in both modes. Stdio serves a single MCP client, and a chat turn
+  spends its time waiting on llama-server rather than on a core, so a worker pool sized to the core
+  count would only cost thread stacks.
 - reqwest without TLS, HTTP/2 or charset decoding, which keeps rustls and its bundled crypto
   library out of the tree. Bodies are streamed and decoded as UTF-8, which is all kiwix-serve emits.
 - The binary parses its own arguments and writes its own log lines instead of pulling in clap and
@@ -32,8 +34,8 @@ linker differences make cross-platform figures unreliable:
   `--no-default-features`, about 5% smaller because `reqwest` already pulls `hyper`,
   `hyper-util`, `bytes`, `http-body-util` and `futures-util`, so all five stay either way; the gap
   is only `src/web/`, `src/chat/`, the embedded page, and hyper's server half.
-- **Idle RSS: 2,800 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
-  2,976 KB after serving one page request.
+- **Idle RSS: 2,768 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
+  2,944 KB after serving one page request.
 
 ## Tests
 
@@ -52,6 +54,7 @@ configurations. Without the light clippy run, a stale import in `src/main.rs` wo
 someone finally tried the build.
 
 `tests/fixtures/` holds payloads captured verbatim from a live Kiwix instance: an OpenSearch feed,
-an OPDS feed, a rejection body, and two ZIM articles with very different markup. The integration
-tests replay those through a `wiremock` stub and match on the query parameters, so a regression in
-the request shape fails the build instead of showing up as empty results at runtime.
+an OPDS feed, a rejection body, and two ZIM articles with very different markup. `tests/integration.rs`
+replays those through a `wiremock` stub and matches on the query parameters, so a regression in the
+request shape fails the build instead of showing up as empty results at runtime. `tests/chat.rs`
+stubs llama-server the same way, and `tests/web.rs` drives the routes, the queue and the sessions.

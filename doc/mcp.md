@@ -18,8 +18,8 @@ kiwix-agent mcp --kiwix-url http://nas.local:80
 same device, so an `https://` base URL is refused at startup rather than failing on every request.
 The same rule applies to `--llama-url` in chat mode.
 
-Logs go to stderr, stdout carries the JSON-RPC stream. `RUST_LOG=debug` prints every outgoing
-Kiwix URL; anything else is off.
+Logs go to stderr, stdout carries the JSON-RPC stream. `RUST_LOG=debug` or `RUST_LOG=trace` prints
+every outgoing Kiwix URL; anything else is off.
 
 The subcommand is required: `kiwix-agent` with no arguments prints help instead of starting a mode.
 
