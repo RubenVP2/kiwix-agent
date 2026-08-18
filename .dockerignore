@@ -2,6 +2,7 @@ target/
 .git/
 .worktrees/
 docs/
+doc/
 zim/
 tests/
 README.md
