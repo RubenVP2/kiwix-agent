@@ -568,13 +568,18 @@ mod tests {
 
     #[cfg(feature = "chat")]
     #[test]
-    fn a_rejected_url_names_the_flag_that_carried_it() {
+    fn a_rejected_llama_url_names_its_own_flag() {
         let llama = run_chat(&["--llama-url", "https://llama.example.org"]).unwrap_err();
-        let kiwix = run(&["--kiwix-url", "https://kiwix.example.org"]).unwrap_err();
 
         assert!(llama.contains("--llama-url"), "{llama}");
         assert!(llama.contains(DEFAULT_LLAMA_URL), "{llama}");
         assert!(!llama.contains("Kiwix"), "{llama}");
+    }
+
+    #[test]
+    fn a_rejected_kiwix_url_names_its_own_flag() {
+        let kiwix = run(&["--kiwix-url", "https://kiwix.example.org"]).unwrap_err();
+
         assert!(kiwix.contains("--kiwix-url"), "{kiwix}");
         assert!(kiwix.contains(DEFAULT_KIWIX_URL), "{kiwix}");
     }
