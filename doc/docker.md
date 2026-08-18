@@ -32,6 +32,21 @@ the rest. A `.env` file next to `compose.yaml` overrides any of it:
 | `AGENT_BIND` | `127.0.0.1` | address the chat page is published on |
 | `KIWIX_MAX_ARTICLE_CHARS` | `10000` for `mcp`, `2000` for the chat agent | longest article slice a tool returns |
 
+`RUST_LOG` passes through to the container, so `RUST_LOG=debug docker compose up -d agent` followed by
+`docker compose logs -f agent` shows one line per outgoing call and makes the tool rounds of a chat
+turn countable. Only `debug` and `trace` turn it on.
+
+A container on macOS has no access to Metal, so llama.cpp falls back to CPU, and the figures under
+[Footprint](internals.md#footprint) are not measurable across a Linux VM. The memory caps have a subtler limit:
+they say what fits without saying what missing costs. Qwen2.5-0.5B-Instruct at Q4_K_M is a 469 MB file
+in a 400 MB cgroup, so it spends the whole run against its ceiling, 109,067 hits against the limit and
+six million file refaults, yet it is never OOM-killed and still answers at 16 tokens per second. The
+host absorbs those misses in a cache the Pi does not have behind its SD card. Raise `LLAMA_MEM` if the
+ceiling gets in the way of a session.
+
+The chat page still has no login. `AGENT_BIND=0.0.0.0` publishes it on the LAN to test from a phone,
+under the same caveat as `--listen`.
+
 ## MCP without the rest of the stack
 
 The `mcp` service is a separate image, built without the chat feature, that depends on kiwix alone:
@@ -50,18 +65,3 @@ request`, because no client ever sent an `initialize` request.
 
 `docker compose up -d` is unaffected and still brings up kiwix, llama-server and the chat page:
 `mcp` is the only service carrying a profile, so it stays out of the way.
-
-`RUST_LOG` passes through to the container, so `RUST_LOG=debug docker compose up -d agent` followed by
-`docker compose logs -f agent` shows one line per outgoing call and makes the tool rounds of a chat
-turn countable. Only `debug` and `trace` turn it on.
-
-A container on macOS has no access to Metal, so llama.cpp falls back to CPU, and the figures under
-[Footprint](internals.md#footprint) are not measurable across a Linux VM. The memory caps have a subtler limit:
-they say what fits without saying what missing costs. Qwen2.5-0.5B-Instruct at Q4_K_M is a 469 MB file
-in a 400 MB cgroup, so it spends the whole run against its ceiling, 109,067 hits against the limit and
-six million file refaults, yet it is never OOM-killed and still answers at 16 tokens per second. The
-host absorbs those misses in a cache the Pi does not have behind its SD card. Raise `LLAMA_MEM` if the
-ceiling gets in the way of a session.
-
-The chat page still has no login. `AGENT_BIND=0.0.0.0` publishes it on the LAN to test from a phone,
-under the same caveat as `--listen`.

@@ -22,13 +22,14 @@ flowchart LR
 The binary itself needs no separate runtime (no Python, no Node), but chat mode needs
 `llama-server` running alongside it.
 
-Chat mode additionally needs a running `llama-server` ([llama.cpp](https://github.com/ggml-org/llama.cpp))
-with a model whose chat template supports tool calls, started with `--jinja` so it uses that
+It needs a model whose chat template supports tool calls, started with `--jinja` so it uses that
 template. Qwen2.5-Instruct GGUF builds ship one that works:
 
 ```bash
 llama-server --jinja -m qwen2.5-instruct.gguf --port 8081
 ```
+
+## Running it
 
 `kiwix-agent chat` serves one HTML page. A browser posts a question and reads back the
 answer as it's generated:
