@@ -71,5 +71,5 @@ answer to `wikipedia_en_climate-change` and `book` cannot tell them apart. Keep 
 
 Archive size is not memory. kiwix-serve maps the file instead of loading it, and sits at 15 MB of its
 64 MB cap while serving the 12 MB default. A large archive should mean more page cache churn under
-the cap set in [doc/docker.md](docker.md) rather than a larger resident set, though nothing here
+the cap set in [docker.md](docker.md) rather than a larger resident set, though nothing here
 measured that. Disk is the real cost, which is why `zim/` is git-ignored.

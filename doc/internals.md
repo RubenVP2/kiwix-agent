@@ -29,14 +29,9 @@ Measured on an arm64 macOS development machine, not the Pi itself, since target 
 linker differences make cross-platform figures unreliable:
 
 - **Release binary: 2,640,656 bytes** with both modes, **2,507,936 bytes** built
-  `--no-default-features`. The difference is `src/web/`, `src/chat/`, the embedded page, and
-  hyper's server half.
-
-`--no-default-features` does not thin the dependency tree. `reqwest` already pulls `hyper`,
-`hyper-util`, `bytes`, `http-body-util` and `futures-util`, so all five stay either way; what the
-feature drops is this crate's own web and chat code and the `server` half of hyper, which nothing
-else asks for.
-
+  `--no-default-features`, about 5% smaller because `reqwest` already pulls `hyper`,
+  `hyper-util`, `bytes`, `http-body-util` and `futures-util`, so all five stay either way; the gap
+  is only `src/web/`, `src/chat/`, the embedded page, and hyper's server half.
 - **Idle RSS: 2,800 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
   2,976 KB after serving one page request.
 

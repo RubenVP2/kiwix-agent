@@ -1,9 +1,9 @@
 # Docker
 
 `compose.yaml` runs the whole stack on a development machine: `kiwix-serve`, `llama-server`
-and `kiwix-agent chat`, each in its own container, reachable by service name. It replaces the two
-prerequisites when the Pi isn't at hand. Both images are multi-arch, so an arm64 host runs the
-stack without emulation.
+and `kiwix-agent chat`, each in its own container, reachable by service name. It replaces a local
+`kiwix-serve` and `llama-server` when the Pi isn't at hand. The `kiwix-serve` and `llama.cpp`
+images are both multi-arch, so an arm64 host runs the stack without emulation.
 
 ```bash
 mkdir -p zim && curl -L --output-dir zim -O \
@@ -18,23 +18,27 @@ container only reads them, which is also the only arrangement that works, since 
 `zim/` to serve, and defaults to that mini Wikipedia. [Choosing a ZIM](zim.md) is the section
 to read before wondering why an answer came back empty.
 
-The three containers are capped to the 512 MB of a Pi Zero 2W, 400 for the model and 64 and 48 for
-the rest. A `.env` file next to `compose.yaml` overrides any of it:
+The three containers that make up the default stack (everything `docker compose up -d` starts,
+`mcp` excluded) are capped to the 512 MB of a Pi Zero 2W, 400 for the model and 64 and 48 for the
+rest. A `.env` file next to `compose.yaml` overrides any of it:
 
 | Variable | Default | Sets |
 | --- | --- | --- |
+| `ZIM_FILE` | `wikipedia_en_climate-change_mini_2026-07.zim` | archive in `zim/` to serve |
 | `LLAMA_MEM` | `400m` | memory cap on llama-server |
 | `KIWIX_MEM` | `64m` | memory cap on kiwix-serve |
-| `AGENT_MEM` | `48m` | memory cap on kiwix-agent |
+| `AGENT_MEM` | `48m` | memory cap on both `agent` and `mcp` |
 | `LLAMA_CPUS` | `4` | cores for llama-server, matching the Pi |
 | `LLAMA_CTX` | `2048` | context window |
+| `LLAMA_THREADS` | `4` | threads llama-server uses |
 | `LLAMA_MODEL` | `Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M` | model pulled from Hugging Face |
 | `AGENT_BIND` | `127.0.0.1` | address the chat page is published on |
-| `KIWIX_MAX_ARTICLE_CHARS` | `10000` for `mcp`, `2000` for the chat agent | longest article slice a tool returns |
+| `KIWIX_MAX_ARTICLE_CHARS` | `10000` for `mcp`, `2000` for the chat agent | longest article slice a tool returns; setting it in `.env` moves both defaults together, not just one |
 
 `RUST_LOG` passes through to the container, so `RUST_LOG=debug docker compose up -d agent` followed by
 `docker compose logs -f agent` shows one line per outgoing call and makes the tool rounds of a chat
-turn countable. Only `debug` and `trace` turn it on.
+turn countable. Only `debug` and `trace` turn it on. `mcp` reads the same variable, but its stderr
+goes to the attached MCP client rather than to `docker compose logs`.
 
 A container on macOS has no access to Metal, so llama.cpp falls back to CPU, and the figures under
 [Footprint](internals.md#footprint) are not measurable across a Linux VM. The memory caps have a subtler limit:
@@ -45,7 +49,7 @@ host absorbs those misses in a cache the Pi does not have behind its SD card. Ra
 ceiling gets in the way of a session.
 
 The chat page still has no login. `AGENT_BIND=0.0.0.0` publishes it on the LAN to test from a phone,
-under the same caveat as `--listen`.
+under the same caveat as [`--listen`](chat.md).
 
 ## MCP without the rest of the stack
 
