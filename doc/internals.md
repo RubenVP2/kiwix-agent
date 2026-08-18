@@ -28,7 +28,7 @@ memory rather than throughput:
 Measured on an arm64 macOS development machine, not the Pi itself, since target triple, libc and
 linker differences make cross-platform figures unreliable:
 
-- **Release binary: 2,640,656 bytes** with both modes, **2,507,936 bytes** built
+- **Release binary: 2,640,656 bytes** with both modes, **2,507,904 bytes** built
   `--no-default-features`, about 5% smaller because `reqwest` already pulls `hyper`,
   `hyper-util`, `bytes`, `http-body-util` and `futures-util`, so all five stay either way; the gap
   is only `src/web/`, `src/chat/`, the embedded page, and hyper's server half.
