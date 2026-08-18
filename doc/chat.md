@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 The binary itself needs no separate runtime (no Python, no Node), but chat mode needs
-`llama-server` running alongside it.
+`llama-server` ([llama.cpp](https://github.com/ggml-org/llama.cpp)) running alongside it.
 
 It needs a model whose chat template supports tool calls, started with `--jinja` so it uses that
 template. Qwen2.5-Instruct GGUF builds ship one that works:
