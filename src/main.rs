@@ -44,6 +44,16 @@ enum Action {
 }
 
 fn help() -> String {
+    let tagline = if cfg!(feature = "chat") {
+        "Offline ZIM content served by kiwix-serve, for an MCP client or a browser."
+    } else {
+        "An MCP stdio server over kiwix-serve, serving offline ZIM content to an MCP client."
+    };
+    let max_article_chars_note = if cfg!(feature = "chat") {
+        format!(", {CHAT_MAX_ARTICLE_CHARS} in chat mode")
+    } else {
+        String::new()
+    };
     let chat_command = if cfg!(feature = "chat") {
         "\x20 chat                       Serve a browser chat page backed by llama-server\n"
     } else {
@@ -64,7 +74,7 @@ fn help() -> String {
     };
 
     format!(
-        "Offline ZIM content served by kiwix-serve, for an MCP client or a browser.\n\n\
+        "{tagline}\n\n\
          Usage: kiwix-agent <COMMAND> [OPTIONS]\n\n\
          Commands:\n\
          \x20 mcp                        Serve the tools over JSON-RPC on stdio\n\
@@ -72,7 +82,7 @@ fn help() -> String {
          Options:\n\
          \x20 --kiwix-url <URL>          Base URL of kiwix-serve [env: KIWIX_URL] [default: {DEFAULT_KIWIX_URL}]\n\
          \x20 --timeout-secs <SECS>      Request timeout, at least 1 [env: KIWIX_TIMEOUT_SECS] [default: {DEFAULT_TIMEOUT_SECS}]\n\
-         \x20 --max-article-chars <N>    Longest article page get_article returns, at least 1 [env: KIWIX_MAX_ARTICLE_CHARS] [default: {DEFAULT_MAX_ARTICLE_CHARS}, {CHAT_MAX_ARTICLE_CHARS} in chat mode]\n\
+         \x20 --max-article-chars <N>    Longest article page get_article returns, at least 1 [env: KIWIX_MAX_ARTICLE_CHARS] [default: {DEFAULT_MAX_ARTICLE_CHARS}{max_article_chars_note}]\n\
          \x20 -h, --help                 Print help\n\
          \x20 -V, --version              Print version\n\
          {chat_options}"
@@ -110,6 +120,12 @@ where
         None | Some("-h" | "--help") => return Ok(Action::Help),
         Some("-V" | "--version") => return Ok(Action::Version),
         Some("mcp") => false,
+        Some("chat") if !cfg!(feature = "chat") => {
+            return Err(
+                "this build has no chat mode; rebuild with `cargo build --release --features chat`"
+                    .to_string(),
+            );
+        }
         Some("chat") => true,
         Some(other) => return Err(format!("unexpected argument `{other}`; try --help")),
     };
@@ -496,13 +512,10 @@ mod tests {
 
     #[test]
     fn help_lists_chat_only_when_the_feature_is_on() {
-        let text = help();
+        let text = help().to_lowercase();
 
-        assert_eq!(text.contains("Chat mode options"), cfg!(feature = "chat"));
-        assert_eq!(
-            text.contains("Serve a browser chat page"),
-            cfg!(feature = "chat")
-        );
+        assert_eq!(text.contains("chat"), cfg!(feature = "chat"));
+        assert_eq!(text.contains("browser"), cfg!(feature = "chat"));
     }
 
     fn run_chat(args: &[&str]) -> Result<ChatOptions, String> {
@@ -514,6 +527,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "chat")]
     #[test]
     fn chat_defaults_every_flag() {
         let options = run_chat(&[]).unwrap();
@@ -526,6 +540,7 @@ mod tests {
         assert_eq!(options.max_queued, 4);
     }
 
+    #[cfg(feature = "chat")]
     #[test]
     fn chat_lowers_the_article_cap_unless_it_is_given() {
         use kiwix_agent::config::CHAT_MAX_ARTICLE_CHARS;
@@ -543,6 +558,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "chat")]
     #[test]
     fn chat_rejects_an_https_llama_url_because_this_build_has_no_tls() {
         let err = run_chat(&["--llama-url", "https://llama.example.org"]).unwrap_err();
@@ -550,6 +566,7 @@ mod tests {
         assert!(err.contains("must be an http:// URL"), "{err}");
     }
 
+    #[cfg(feature = "chat")]
     #[test]
     fn a_rejected_url_names_the_flag_that_carried_it() {
         let llama = run_chat(&["--llama-url", "https://llama.example.org"]).unwrap_err();
@@ -562,6 +579,7 @@ mod tests {
         assert!(kiwix.contains(DEFAULT_KIWIX_URL), "{kiwix}");
     }
 
+    #[cfg(feature = "chat")]
     #[test]
     fn chat_rejects_a_listen_address_that_is_not_host_and_port() {
         assert!(
@@ -571,6 +589,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_missing_chat_feature_is_reported_before_any_chat_flag_is_checked() {
+        let err = run_chat(&["--listen", "9000"]).unwrap_err();
+
+        if cfg!(feature = "chat") {
+            assert!(err.contains("listen"), "{err}");
+        } else {
+            assert!(err.contains("no chat mode"), "{err}");
+        }
+    }
+
+    #[cfg(feature = "chat")]
     #[test]
     fn chat_rejects_zero_concurrency_and_zero_rounds() {
         assert!(
@@ -585,6 +615,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "chat")]
     #[test]
     fn chat_reads_the_llama_url_from_the_environment() {
         let argv = vec!["chat".to_string()];
@@ -613,7 +644,11 @@ mod tests {
         let chat = vec!["chat".to_string()];
 
         assert!(matches!(parse(&mcp, |_| None), Ok(Action::Mcp(_))));
-        assert!(matches!(parse(&chat, |_| None), Ok(Action::Chat(_))));
+        if cfg!(feature = "chat") {
+            assert!(matches!(parse(&chat, |_| None), Ok(Action::Chat(_))));
+        } else {
+            assert!(parse(&chat, |_| None).unwrap_err().contains("no chat mode"));
+        }
     }
 
     #[test]
