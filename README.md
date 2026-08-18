@@ -1,10 +1,8 @@
 # kiwix-agent
 
-One binary that reads offline Wikipedia, and any other ZIM archive, out of a local
-[Kiwix](https://www.kiwix.org/) server. `kiwix-agent mcp` speaks MCP over stdio to any client;
-`kiwix-agent chat` serves a browser chat page driven by a local LLM.
-
-Chat mode, the Docker stack, and the rest live in [doc/](doc/).
+kiwix-agent is an MCP server that hands a client three tools for reading offline Wikipedia, or any
+other ZIM archive, out of a local [Kiwix](https://www.kiwix.org/) server. Its second mode turns the
+same binary into a browser [chat page](doc/chat.md) driven by a local LLM.
 
 ## Why
 
@@ -30,10 +28,26 @@ kiwix-serve --port=8080 wikipedia_en_climate-change_mini_2026-07.zim
 That archive is a climate change selection, which is also the boundary of what the agent can answer.
 [Choosing a ZIM](doc/zim.md) covers the other ones and the mistakes they save you.
 
-## MCP stdio mode
+## Quickstart
 
-The original mode: JSON-RPC over stdio for any MCP client, one process per client, no networking
-involved.
+```bash
+cargo build --release --no-default-features    # MCP alone; drop the flag for chat mode too
+./target/release/kiwix-agent mcp               # talks to http://localhost:8080
+```
+
+```json
+{
+  "mcpServers": {
+    "kiwix-agent": {
+      "command": "/path/to/target/release/kiwix-agent",
+      "args": ["mcp", "--kiwix-url", "http://localhost:8080"]
+    }
+  }
+}
+```
+
+See [doc/mcp.md](doc/mcp.md) for the flags, the environment variables and the two build commands.
+Both modes wrap the same three tools:
 
 ```mermaid
 flowchart LR
@@ -48,41 +62,6 @@ flowchart LR
     chat --> tools
     tools --> kiwix["kiwix-serve"]
 ```
-
-```bash
-cargo build --release             # binary at target/release/kiwix-agent
-
-kiwix-agent mcp                                  # talks to http://localhost:8080
-kiwix-agent mcp --kiwix-url http://nas.local:80
-```
-
-| Flag | Environment variable | Default |
-| --- | --- | --- |
-| `--kiwix-url` | `KIWIX_URL` | `http://localhost:8080` |
-| `--timeout-secs` | `KIWIX_TIMEOUT_SECS` | `30` (at least 1) |
-| `--max-article-chars` | `KIWIX_MAX_ARTICLE_CHARS` | `10000` (at least 1) |
-
-`--kiwix-url` has to be an `http://` URL. The binary carries no TLS, since kiwix-serve runs on the
-same device, so an `https://` base URL is refused at startup rather than failing on every request.
-The same rule applies to `--llama-url` in chat mode.
-
-Logs go to stderr, stdout carries the JSON-RPC stream. `RUST_LOG=debug` prints every outgoing
-Kiwix URL; anything else is off.
-
-Client configuration:
-
-```json
-{
-  "mcpServers": {
-    "kiwix-agent": {
-      "command": "/path/to/target/release/kiwix-agent",
-      "args": ["mcp", "--kiwix-url", "http://localhost:8080"]
-    }
-  }
-}
-```
-
-The subcommand is required: `kiwix-agent` with no arguments prints help instead of starting a mode.
 
 ## Tools
 
@@ -112,6 +91,16 @@ instance, but the request stops at any `Location` header that points off the con
 
 Chat mode calls these same three tools in-process, over the same guardrails: there's no separate
 HTTP hop between the two.
+
+## Documentation
+
+| | |
+| --- | --- |
+| [doc/mcp.md](doc/mcp.md) | stdio mode: flags, environment, build variants |
+| [doc/chat.md](doc/chat.md) | the browser chat page and the local LLM behind it |
+| [doc/docker.md](doc/docker.md) | the compose stack, and running MCP without it |
+| [doc/zim.md](doc/zim.md) | choosing an archive, and why an answer came back empty |
+| [doc/internals.md](doc/internals.md) | Kiwix HTTP usage, footprint, tests |
 
 ## License
 
