@@ -13,7 +13,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use kiwix_agent::Config;
-use kiwix_agent::chat::Chat;
+use kiwix_agent::chat::{Chat, LlamaOptions};
 use kiwix_agent::web::{State, WebConfig, route};
 
 fn sse(chunks: &[&str]) -> String {
@@ -43,7 +43,13 @@ async fn state_for(kiwix: &MockServer, llama: &MockServer) -> Arc<State> {
 
 async fn state_with(kiwix: &MockServer, llama_url: Url) -> Arc<State> {
     let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
-    let chat = Chat::new(&Config::new(kiwix_url), &llama_url, 4).expect("the chat builds");
+    let chat = Chat::new(
+        &Config::new(kiwix_url),
+        &llama_url,
+        4,
+        LlamaOptions::default(),
+    )
+    .expect("the chat builds");
     Arc::new(State::new(chat, &config()))
 }
 

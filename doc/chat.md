@@ -61,9 +61,13 @@ kiwix-agent chat --listen 127.0.0.1:9000     # local-only
 | Flag | Environment variable | Default |
 | --- | --- | --- |
 | `--llama-url` | `LLAMA_URL` | `http://localhost:8081` |
+| `--llama-api-key` | `KIWIX_LLAMA_API_KEY` | unset |
 | `--listen` | `KIWIX_LISTEN` | `0.0.0.0:9000` |
 | `--context-chars` | `KIWIX_CONTEXT_CHARS` | `6000` |
 | `--max-tool-rounds` | `KIWIX_MAX_TOOL_ROUNDS` | `4` |
+| `--max-answer-tokens` | `KIWIX_MAX_ANSWER_TOKENS` | `512` |
+| `--temperature` | `KIWIX_TEMPERATURE` | unset (server default) |
+| `--seed` | `KIWIX_SEED` | unset (server default) |
 | `--max-concurrent` | `KIWIX_MAX_CONCURRENT` | `1` |
 | `--max-queued` | `KIWIX_MAX_QUEUED` | `4` |
 
@@ -105,7 +109,14 @@ prompts.
 
 `--timeout-secs` sizes Kiwix requests. Generation is bounded by silence instead — five minutes
 without a token, or `--timeout-secs` if that is longer — because a total deadline would cut off a
-slow but healthy answer part-written.
+slow but healthy answer part-written. `--max-answer-tokens` caps how many tokens `llama-server` may
+generate per reply; if a reply hits that ceiling (`finish_reason: "length"`), a truncation notice is
+appended to the streamed answer. `--temperature` (`0.0..=2.0`) and `--seed` are omitted from the
+request unless set, leaving `llama-server`'s own defaults in place. If `llama-server` was started
+with `--api-key`, pass the same token to `--llama-api-key` so requests carry an `Authorization:
+Bearer` header. Requests that fail to connect or receive HTTP 503 while the model is still loading
+are retried up to three times with bounded exponential backoff before any token is streamed; once a
+stream opens, errors are never retried.
 
 ## Logs
 
