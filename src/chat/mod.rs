@@ -221,11 +221,14 @@ mod tests {
         let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let guard = RewindGuard::new(&mut history);
             guard.history.push(Turn::User("interrupted".to_string()));
-            guard.history.push(Turn::ToolCalls(vec![CalledTool {
-                id: "1".to_string(),
-                name: "get_article".to_string(),
-                arguments: "{}".to_string(),
-            }]));
+            guard.history.push(Turn::ToolCalls {
+                content: String::new(),
+                calls: vec![CalledTool {
+                    id: "1".to_string(),
+                    name: "get_article".to_string(),
+                    arguments: "{}".to_string(),
+                }],
+            });
             panic!("simulated mid-turn panic");
         }));
 
