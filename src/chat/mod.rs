@@ -14,6 +14,7 @@ use crate::log::Fields;
 use crate::server::KiwixServer;
 use crate::{log_debug, log_info, log_warn};
 use history::{CalledTool, History, Turn};
+pub use llama::LlamaOptions;
 use llama::{Completion, Llama};
 
 pub const SYSTEM_PROMPT: &str = "You answer questions using an offline library of ZIM archives. \
@@ -26,6 +27,8 @@ pub const SYSTEM_PROMPT: &str = "You answer questions using an offline library o
 
 const EXHAUSTED: &str =
     "I could not reach an answer within the allowed number of tool calls. Try a narrower question.";
+
+const TRUNCATED: &str = "\n\n[Answer truncated at the token limit.]";
 
 #[derive(Debug)]
 pub enum Update {
@@ -45,7 +48,12 @@ pub struct Chat {
 }
 
 impl Chat {
-    pub fn new(config: &Config, llama_url: &Url, max_tool_rounds: u32) -> Result<Self, KiwixError> {
+    pub fn new(
+        config: &Config,
+        llama_url: &Url,
+        max_tool_rounds: u32,
+        llama: LlamaOptions,
+    ) -> Result<Self, KiwixError> {
         let tools = tools::tool_schemas();
         let fixed_chars = history::cost(SYSTEM_PROMPT)
             + tools
@@ -55,7 +63,7 @@ impl Chat {
 
         Ok(Self {
             server: KiwixServer::new(config)?,
-            llama: Llama::new(llama_url, stream_idle_timeout(config.timeout))?,
+            llama: Llama::new(llama_url, stream_idle_timeout(config.timeout), llama)?,
             tools,
             max_tool_rounds,
             fixed_chars,
@@ -67,6 +75,10 @@ impl Chat {
     // roughly 2.4 KB and can overflow a small context on the first question.
     pub fn fixed_chars(&self) -> usize {
         self.fixed_chars
+    }
+
+    pub fn max_answer_tokens(&self) -> Option<u32> {
+        self.llama.max_tokens()
     }
 
     pub async fn answer(&self, history: &mut History, question: String, updates: Sender<Update>) {
@@ -166,8 +178,17 @@ impl Chat {
                 format_round_log(request_id, round, started.elapsed(), &completion)
             );
 
+            if completion.truncated {
+                log_warn!("llama-server stopped at the token limit (finish_reason=length)");
+            }
+
             if completion.tool_calls.is_empty() {
-                return Ok(completion.content);
+                let mut content = completion.content;
+                if completion.truncated {
+                    content.push_str(TRUNCATED);
+                    let _ = tokens.send(TRUNCATED.to_string()).await;
+                }
+                return Ok(content);
             }
 
             history.push(Turn::ToolCalls {
@@ -338,6 +359,7 @@ mod tests {
                 predicted_ms: Some(2310.0),
                 predicted_per_second: Some(41.5),
             }),
+            truncated: false,
         };
 
         let line = format_round_log(Some(7), 1, Duration::from_millis(2310), &completion);
@@ -354,6 +376,7 @@ mod tests {
             tool_calls: Vec::new(),
             finish_reason: None,
             stats: None,
+            truncated: false,
         };
 
         let line = format_round_log(None, 2, Duration::from_millis(450), &completion);

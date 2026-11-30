@@ -8,7 +8,7 @@ use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use kiwix_agent::chat::history::History;
-use kiwix_agent::chat::llama::Llama;
+use kiwix_agent::chat::llama::{Llama, LlamaOptions};
 use kiwix_agent::chat::tools;
 use kiwix_agent::chat::{Chat, Update};
 use kiwix_agent::{Config, KiwixServer};
@@ -182,8 +182,12 @@ fn sse(chunks: &[&str]) -> String {
 }
 
 fn llama_for(mock: &MockServer) -> Llama {
+    llama_with(mock, LlamaOptions::default())
+}
+
+fn llama_with(mock: &MockServer, options: LlamaOptions) -> Llama {
     let base = Url::parse(&mock.uri()).expect("mock server exposes a valid URL");
-    Llama::new(&base, Duration::from_secs(5)).expect("client builds")
+    Llama::new(&base, Duration::from_secs(5), options).expect("client builds")
 }
 
 fn unreachable_url() -> Url {
@@ -285,7 +289,12 @@ async fn the_request_carries_the_tools_streaming_and_a_model_field() {
 
 #[tokio::test]
 async fn an_unreachable_llama_server_is_an_error_not_an_empty_answer() {
-    let llama = Llama::new(&unreachable_url(), Duration::from_secs(5)).expect("client builds");
+    let llama = Llama::new(
+        &unreachable_url(),
+        Duration::from_secs(5),
+        LlamaOptions::default(),
+    )
+    .expect("client builds");
 
     let (tx, _rx) = tokio::sync::mpsc::channel(64);
     let result = llama
@@ -451,7 +460,13 @@ fn tools_called(updates: &[Update]) -> Vec<&str> {
 fn chat_for(kiwix: &MockServer, llama: &MockServer, rounds: u32) -> Chat {
     let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
     let llama_url = Url::parse(&llama.uri()).expect("a valid URL");
-    Chat::new(&Config::new(kiwix_url), &llama_url, rounds).expect("the chat builds")
+    Chat::new(
+        &Config::new(kiwix_url),
+        &llama_url,
+        rounds,
+        LlamaOptions::default(),
+    )
+    .expect("the chat builds")
 }
 
 #[tokio::test]
@@ -632,7 +647,13 @@ async fn the_replay_pairs_each_tool_result_with_the_call_it_answers() {
 async fn a_failed_answer_leaves_no_unanswered_question_behind() {
     let kiwix = MockServer::start().await;
     let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
-    let chat = Chat::new(&Config::new(kiwix_url), &unreachable_url(), 4).expect("the chat builds");
+    let chat = Chat::new(
+        &Config::new(kiwix_url),
+        &unreachable_url(),
+        4,
+        LlamaOptions::default(),
+    )
+    .expect("the chat builds");
 
     let (tx, _rx) = tokio::sync::mpsc::channel(64);
     let mut history = History::new(6_000);
@@ -704,7 +725,13 @@ async fn a_model_that_only_calls_tools_is_cut_off_at_the_round_ceiling() {
 async fn an_unreachable_llama_server_fails_the_answer_with_a_reason() {
     let kiwix = MockServer::start().await;
     let kiwix_url = Url::parse(&kiwix.uri()).expect("a valid URL");
-    let chat = Chat::new(&Config::new(kiwix_url), &unreachable_url(), 4).expect("the chat builds");
+    let chat = Chat::new(
+        &Config::new(kiwix_url),
+        &unreachable_url(),
+        4,
+        LlamaOptions::default(),
+    )
+    .expect("the chat builds");
 
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     let mut history = History::new(6_000);
@@ -945,4 +972,227 @@ async fn unparseable_sse_chunks_are_skipped_without_failing_the_stream() {
         .expect("the stream completes");
 
     assert_eq!(completion.content, "hello world");
+}
+
+#[tokio::test]
+async fn request_body_omits_unset_generation_controls_and_auth_header() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"ok"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    let requests = mock.received_requests().await.expect("requests recorded");
+    assert_eq!(requests.len(), 1);
+    let body: serde_json::Value =
+        serde_json::from_slice(&requests[0].body).expect("valid JSON request");
+    assert!(body.get("max_tokens").is_none(), "{body}");
+    assert!(body.get("temperature").is_none(), "{body}");
+    assert!(body.get("seed").is_none(), "{body}");
+    assert!(!requests[0].headers.contains_key("authorization"));
+}
+
+#[tokio::test]
+async fn request_body_carries_generation_controls_and_bearer_header_when_set() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"ok"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let options = LlamaOptions {
+        max_tokens: Some(256),
+        temperature: Some(0.25),
+        seed: Some(42),
+        api_key: Some("secret-token".to_string()),
+    };
+    let debug = format!("{options:?}");
+    assert!(!debug.contains("secret-token"), "{debug}");
+    assert!(debug.contains("[redacted]"), "{debug}");
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    llama_with(&mock, options)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    let requests = mock.received_requests().await.expect("requests recorded");
+    assert_eq!(requests.len(), 1);
+    let body: serde_json::Value =
+        serde_json::from_slice(&requests[0].body).expect("valid JSON request");
+    assert_eq!(body["max_tokens"], 256);
+    assert_eq!(body["temperature"], 0.25);
+    assert_eq!(body["seed"], 42);
+    assert_eq!(
+        requests[0]
+            .headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok()),
+        Some("Bearer secret-token")
+    );
+}
+
+#[test]
+fn invalid_api_key_characters_are_rejected_at_construction() {
+    let base = Url::parse("http://localhost:8081").expect("valid URL");
+    let options = LlamaOptions {
+        api_key: Some("bad\nkey".to_string()),
+        ..LlamaOptions::default()
+    };
+
+    let err = Llama::new(&base, Duration::from_secs(5), options)
+        .err()
+        .expect("control chars cannot be sent in a header");
+    assert!(err.to_string().contains("API key"), "{err}");
+}
+
+#[tokio::test]
+async fn finish_reason_length_marks_completion_truncated_and_appends_a_notice() {
+    let kiwix = MockServer::start().await;
+    let llama = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"Cut off mid"}}]}"#,
+                r#"{"choices":[{"delta":{},"finish_reason":"length"}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&llama)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&llama)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+    assert!(completion.truncated);
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let mut history = History::new(6_000);
+    chat_for(&kiwix, &llama, 4)
+        .answer(&mut history, "tell me everything".to_string(), tx)
+        .await;
+    let updates = collect(&mut rx).await;
+
+    let text = answer_text(&updates);
+    assert!(text.starts_with("Cut off mid"), "{text}");
+    assert!(text.contains("truncated"), "{text}");
+    assert!(matches!(updates.last(), Some(Update::Done)));
+}
+
+#[tokio::test]
+async fn a_503_before_first_token_is_retried_and_succeeds() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(503).set_body_raw(
+            r#"{"error":{"message":"Loading model"}}"#,
+            "application/json",
+        ))
+        .up_to_n_times(2)
+        .mount(&mock)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"ready"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("retries past 503 once the model is ready");
+
+    assert_eq!(completion.content, "ready");
+    assert_eq!(drain(&mut rx).await, "ready");
+    let requests = mock.received_requests().await.expect("requests recorded");
+    assert_eq!(requests.len(), 3);
+}
+
+#[tokio::test]
+async fn persistent_503_fails_with_the_server_message_after_retries() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(503).set_body_raw(
+            r#"{"error":{"message":"Loading model"}}"#,
+            "application/json",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let message = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .err()
+        .expect("a persistent 503 eventually fails")
+        .to_string();
+
+    assert!(message.contains("503"), "{message}");
+    assert!(message.contains("Loading model"), "{message}");
+    let requests = mock.received_requests().await.expect("requests recorded");
+    assert_eq!(requests.len(), 3);
+}
+
+#[tokio::test]
+async fn a_stream_failure_after_a_token_is_never_retried() {
+    use std::io::{Read, Write};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds ephemeral port");
+    let addr = listener.local_addr().expect("local addr");
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&attempts);
+
+    let server = std::thread::spawn(move || {
+        if let Ok((mut socket, _)) = listener.accept() {
+            seen.fetch_add(1, Ordering::SeqCst);
+            let mut buf = [0u8; 1024];
+            let _ = socket.read(&mut buf);
+            let chunk = "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{}\r\n",
+                chunk.len(),
+                chunk
+            );
+            let _ = socket.write_all(response.as_bytes());
+            let _ = socket.flush();
+            // Drop without the terminating `0\r\n\r\n` chunk so the client sees a mid-stream error.
+        }
+    });
+
+    let base = Url::parse(&format!("http://{addr}")).expect("valid URL");
+    let llama =
+        Llama::new(&base, Duration::from_secs(5), LlamaOptions::default()).expect("client builds");
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let result = llama
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await;
+
+    let _ = server.join();
+    assert!(result.is_err());
+    assert_eq!(drain(&mut rx).await, "partial");
+    assert_eq!(attempts.load(Ordering::SeqCst), 1);
 }
