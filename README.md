@@ -100,6 +100,7 @@ HTTP hop between the two.
 | [doc/chat.md](doc/chat.md) | the browser chat page and the local LLM behind it |
 | [doc/docker.md](doc/docker.md) | the compose stack, and running MCP without it |
 | [doc/zim.md](doc/zim.md) | choosing an archive, and why an answer came back empty |
+| [doc/evals.md](doc/evals.md) | end-to-end evaluation harness against a live model |
 | [doc/internals.md](doc/internals.md) | Kiwix HTTP usage, footprint, tests |
 
 ## License
