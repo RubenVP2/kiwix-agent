@@ -94,6 +94,12 @@ question needing more than `--max-tool-rounds` rounds is cut off with a "try a n
 message instead of looping forever, and one arriving past `--max-queued` already waiting for a free
 slot among `--max-concurrent` is turned away with an `error` event rather than queued indefinitely.
 
+Tool output from the library is treated as untrusted reference data: every result handed to
+llama-server is wrapped in `<tool_result name="...">...</tool_result>` delimiters with any closing
+tag inside the article neutralised, and the system prompt tells the model to ignore instructions
+found inside them. The MCP server leaves tool output untouched because MCP clients own their own
+prompts.
+
 `--timeout-secs` sizes Kiwix requests. Generation is bounded by silence instead — five minutes
 without a token, or `--timeout-secs` if that is longer — because a total deadline would cut off a
 slow but healthy answer part-written.
