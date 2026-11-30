@@ -181,7 +181,7 @@ where
 
     let (updates, receiver) = tokio::sync::mpsc::channel::<Update>(64);
 
-    tokio::task::spawn(async move {
+    let worker = tokio::task::spawn(async move {
         let Some(_permit) = state.gate.enter(&updates).await else {
             let _ = updates
                 .send(Update::Failed(
@@ -196,10 +196,35 @@ where
         state.chat.answer(&mut history, ask.message, updates).await;
     });
 
-    let events = futures_util::stream::unfold(receiver, |mut receiver| async move {
-        let update = receiver.recv().await?;
-        Some((Ok(Frame::data(Bytes::from(encode(&update)))), receiver))
-    });
+    stream_updates(receiver, worker)
+}
+
+// Awaiting the worker handle after the channel closes surfaces a panic to the browser as a
+// `Failed` event instead of an empty, silent EOF.
+fn stream_updates(
+    receiver: tokio::sync::mpsc::Receiver<Update>,
+    worker: tokio::task::JoinHandle<()>,
+) -> Response<BoxBody<Bytes, Infallible>> {
+    let events = futures_util::stream::unfold(
+        (receiver, Some(worker)),
+        |(mut receiver, mut worker)| async move {
+            if let Some(update) = receiver.recv().await {
+                return Some((
+                    Ok(Frame::data(Bytes::from(encode(&update)))),
+                    (receiver, worker),
+                ));
+            }
+            if let Err(err) = worker.take()?.await {
+                log_warn!("chat task failed: {err}");
+                let update = Update::Failed("The request failed unexpectedly.".to_string());
+                return Some((
+                    Ok(Frame::data(Bytes::from(encode(&update)))),
+                    (receiver, None),
+                ));
+            }
+            None
+        },
+    );
 
     Response::builder()
         .header("content-type", "text/event-stream")
@@ -218,4 +243,33 @@ fn encode(update: &Update) -> String {
     };
 
     format!("data: {payload}\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_panicking_chat_task_sends_a_failed_event_and_closes_the_stream() {
+        let (updates, receiver) = tokio::sync::mpsc::channel::<Update>(8);
+        let worker = tokio::task::spawn(async move {
+            let _ = updates.send(Update::Token("partial".to_string())).await;
+            panic!("simulated chat panic");
+        });
+
+        let response = stream_updates(receiver, worker);
+        let bytes = response
+            .into_body()
+            .collect()
+            .await
+            .expect("the stream collects")
+            .to_bytes();
+        let body = String::from_utf8_lossy(&bytes);
+
+        assert!(body.contains(r#"data: {"token":"partial"}"#), "{body}");
+        assert!(
+            body.contains(r#"data: {"error":"The request failed unexpectedly."}"#),
+            "{body}"
+        );
+    }
 }
