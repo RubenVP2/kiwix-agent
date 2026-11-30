@@ -113,8 +113,21 @@ async fn dispatch_names_the_real_tools_when_the_model_invents_one() {
 
     let text = tools::dispatch(&server_for(&mock), "read_wikipedia", "{}").await;
 
+    let mut expected: Vec<String> = KiwixServer::tool_router()
+        .list_all()
+        .into_iter()
+        .map(|tool| tool.name.into_owned())
+        .collect();
+    expected.sort_unstable();
+
     assert!(text.contains("read_wikipedia"), "{text}");
-    assert!(text.contains("search_articles"), "{text}");
+    let mut cursor = 0;
+    for name in &expected {
+        let pos = text[cursor..]
+            .find(name)
+            .unwrap_or_else(|| panic!("expected `{name}` in sorted order inside: {text}"));
+        cursor += pos + name.len();
+    }
 }
 
 #[tokio::test]
