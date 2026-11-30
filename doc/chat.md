@@ -106,3 +106,28 @@ prompts.
 `--timeout-secs` sizes Kiwix requests. Generation is bounded by silence instead — five minutes
 without a token, or `--timeout-secs` if that is longer — because a total deadline would cut off a
 slow but healthy answer part-written.
+
+## Logs
+
+All log lines go to stderr (stdout is reserved for the MCP JSON-RPC stream in stdio mode). In chat
+mode, each model round and each tool call emits one space-separated `key=value` line at `INFO`:
+
+```text
+INFO  chat request=7 round=1 llama_ms=2310 prompt_tokens=812 completion_tokens=96 tok_s=41.5 finish=stop
+INFO  tool request=7 round=1 name=search_articles duration_ms=14 result_chars=1240
+```
+
+- `request` — monotonically increasing ID assigned per `POST /chat`, correlating all rounds and
+  tool calls from a single question.
+- `round` — 1-based iteration of the tool loop for that request.
+- `llama_ms` — wall-clock duration of the `/v1/chat/completions` request in milliseconds.
+- `prompt_tokens`, `completion_tokens`, `tok_s`, `finish` — optional metrics parsed from
+  llama-server's final SSE `usage`, `timings`, and `choices[].finish_reason` fields (omitted when
+  the backend does not report them).
+- `name`, `duration_ms`, `result_chars` — tool name, in-process dispatch time in milliseconds, and
+  tool result length in characters.
+
+Neither user questions nor article contents are logged at `INFO`. Set `RUST_LOG` to a value
+containing `debug` or `trace` (for example `RUST_LOG=debug`) to also emit `DEBUG` lines, including
+outgoing HTTP URLs, user questions, and any unparseable SSE `data:` chunks (truncated to 200
+characters) so protocol mismatches are diagnosable.

@@ -2,7 +2,7 @@ pub mod history;
 pub mod llama;
 pub mod tools;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tokio::sync::mpsc::Sender;
@@ -10,10 +10,11 @@ use url::Url;
 
 use crate::config::Config;
 use crate::error::KiwixError;
-use crate::log_warn;
+use crate::log::Fields;
 use crate::server::KiwixServer;
+use crate::{log_debug, log_info, log_warn};
 use history::{CalledTool, History, Turn};
-use llama::Llama;
+use llama::{Completion, Llama};
 
 pub const SYSTEM_PROMPT: &str = "You answer questions using an offline library of ZIM archives. \
      Call list_books to learn the available book names, pass one as `book` to search_articles, \
@@ -69,6 +70,33 @@ impl Chat {
     }
 
     pub async fn answer(&self, history: &mut History, question: String, updates: Sender<Update>) {
+        self.answer_with_id(None, history, question, updates).await;
+    }
+
+    pub async fn answer_request(
+        &self,
+        request_id: u64,
+        history: &mut History,
+        question: String,
+        updates: Sender<Update>,
+    ) {
+        self.answer_with_id(Some(request_id), history, question, updates)
+            .await;
+    }
+
+    async fn answer_with_id(
+        &self,
+        request_id: Option<u64>,
+        history: &mut History,
+        question: String,
+        updates: Sender<Update>,
+    ) {
+        if crate::log::debug_enabled() {
+            let mut line = Fields::new("chat");
+            line.opt("request", request_id).field("question", &question);
+            log_debug!("{line}");
+        }
+
         // Rewinds on unwind as well as on error, so a panicking turn cannot leave an orphaned
         // user or tool-calls entry in the session history.
         let guard = RewindGuard::new(history);
@@ -85,7 +113,9 @@ impl Chat {
             true
         });
 
-        let outcome = self.rounds(guard.history, &tokens, &updates).await;
+        let outcome = self
+            .rounds(request_id, guard.history, &tokens, &updates)
+            .await;
         drop(tokens);
         let connected = match pump.await {
             Ok(connected) => connected,
@@ -115,12 +145,14 @@ impl Chat {
 
     async fn rounds(
         &self,
+        request_id: Option<u64>,
         history: &mut History,
         tokens: &Sender<String>,
         updates: &Sender<Update>,
     ) -> Result<String, String> {
-        for _ in 0..self.max_tool_rounds {
+        for round in 1..=self.max_tool_rounds {
             let messages = history.messages(SYSTEM_PROMPT);
+            let started = Instant::now();
             let completion = self
                 .llama
                 .complete(&messages, &self.tools, tokens)
@@ -129,6 +161,10 @@ impl Chat {
                     log_warn!("could not reach llama-server: {err}");
                     format!("Could not reach llama-server: {}", err.user_message())
                 })?;
+            log_info!(
+                "{}",
+                format_round_log(request_id, round, started.elapsed(), &completion)
+            );
 
             if completion.tool_calls.is_empty() {
                 return Ok(completion.content);
@@ -158,7 +194,18 @@ impl Chat {
                     return Ok(String::new());
                 }
 
+                let started = Instant::now();
                 let result = tools::dispatch(&self.server, &call.name, &call.arguments).await;
+                log_info!(
+                    "{}",
+                    format_tool_log(
+                        request_id,
+                        round,
+                        &call.name,
+                        started.elapsed(),
+                        result.chars().count(),
+                    )
+                );
                 history.push(Turn::Tool {
                     id: call.id,
                     name: call.name,
@@ -170,6 +217,42 @@ impl Chat {
         let _ = tokens.send(EXHAUSTED.to_string()).await;
         Ok(EXHAUSTED.to_string())
     }
+}
+
+pub fn format_round_log(
+    request_id: Option<u64>,
+    round: u32,
+    elapsed: Duration,
+    completion: &Completion,
+) -> String {
+    let stats = completion.stats.as_ref();
+    let tok_s = stats.and_then(|s| s.tokens_per_second(elapsed));
+
+    let mut line = Fields::new("chat");
+    line.opt("request", request_id)
+        .field("round", round)
+        .field("llama_ms", elapsed.as_millis())
+        .opt("prompt_tokens", stats.and_then(|s| s.prompt_tokens))
+        .opt("completion_tokens", stats.and_then(|s| s.completion_tokens))
+        .opt_f64_1("tok_s", tok_s)
+        .opt("finish", completion.finish_reason.as_deref());
+    line.into_string()
+}
+
+pub fn format_tool_log(
+    request_id: Option<u64>,
+    round: u32,
+    name: &str,
+    elapsed: Duration,
+    result_chars: usize,
+) -> String {
+    let mut line = Fields::new("tool");
+    line.opt("request", request_id)
+        .field("round", round)
+        .field("name", name)
+        .field("duration_ms", elapsed.as_millis())
+        .field("result_chars", result_chars);
+    line.into_string()
 }
 
 // Bounds silence between chunks, not the whole generation: a slow Pi answering at one token a
@@ -211,6 +294,7 @@ impl Drop for RewindGuard<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use llama::Stats;
 
     #[test]
     fn a_panic_during_a_turn_rewinds_the_history() {
@@ -239,5 +323,55 @@ mod tests {
             .map(|msg| msg["content"].as_str().unwrap_or_default().to_string())
             .collect();
         assert_eq!(contents, ["sys", "earlier", "kept"]);
+    }
+
+    #[test]
+    fn round_log_includes_metrics_and_finish_reason_when_present() {
+        let completion = Completion {
+            content: "answer".to_string(),
+            tool_calls: Vec::new(),
+            finish_reason: Some("stop".to_string()),
+            stats: Some(Stats {
+                prompt_tokens: Some(812),
+                completion_tokens: Some(96),
+                prompt_ms: Some(120.0),
+                predicted_ms: Some(2310.0),
+                predicted_per_second: Some(41.5),
+            }),
+        };
+
+        let line = format_round_log(Some(7), 1, Duration::from_millis(2310), &completion);
+        assert_eq!(
+            line,
+            "chat request=7 round=1 llama_ms=2310 prompt_tokens=812 completion_tokens=96 tok_s=41.5 finish=stop"
+        );
+    }
+
+    #[test]
+    fn round_log_omits_optional_fields_when_absent() {
+        let completion = Completion {
+            content: "answer".to_string(),
+            tool_calls: Vec::new(),
+            finish_reason: None,
+            stats: None,
+        };
+
+        let line = format_round_log(None, 2, Duration::from_millis(450), &completion);
+        assert_eq!(line, "chat round=2 llama_ms=450");
+    }
+
+    #[test]
+    fn tool_log_records_name_duration_and_result_size_only() {
+        let line = format_tool_log(
+            Some(7),
+            1,
+            "search_articles",
+            Duration::from_millis(14),
+            1240,
+        );
+        assert_eq!(
+            line,
+            "tool request=7 round=1 name=search_articles duration_ms=14 result_chars=1240"
+        );
     }
 }
