@@ -18,7 +18,10 @@ pub enum Turn {
     // Replayed ahead of the `Tool` turns it produced: an OpenAI-shaped conversation requires a
     // `tool` message to answer an assistant turn that asked for it, and Mistral's template raises
     // rather than tolerating the gap the way Qwen's does.
-    ToolCalls(Vec<CalledTool>),
+    ToolCalls {
+        content: String,
+        calls: Vec<CalledTool>,
+    },
     Tool {
         id: String,
         name: String,
@@ -30,10 +33,13 @@ impl Turn {
     fn len(&self) -> usize {
         match self {
             Turn::User(text) | Turn::Assistant(text) => text.len(),
-            Turn::ToolCalls(calls) => calls
-                .iter()
-                .map(|call| call.id.len() + call.name.len() + call.arguments.len())
-                .sum(),
+            Turn::ToolCalls { content, calls } => {
+                content.len()
+                    + calls
+                        .iter()
+                        .map(|call| call.id.len() + call.name.len() + call.arguments.len())
+                        .sum::<usize>()
+            }
             Turn::Tool { id, name, content } => id.len() + name.len() + content.len(),
         }
     }
@@ -42,10 +48,11 @@ impl Turn {
         match self {
             Turn::User(text) => json!({"role": "user", "content": text}),
             Turn::Assistant(text) => json!({"role": "assistant", "content": text}),
-            // Empty string, not null: a jinja template that trims the content field raises on null.
-            Turn::ToolCalls(calls) => json!({
+            // Empty string when there is no prose, not null: a jinja template that trims the
+            // content field raises on null.
+            Turn::ToolCalls { content, calls } => json!({
                 "role": "assistant",
-                "content": "",
+                "content": content,
                 "tool_calls": calls
                     .iter()
                     .map(|call| json!({
@@ -203,11 +210,14 @@ mod tests {
     }
 
     fn called(name: &str) -> Turn {
-        Turn::ToolCalls(vec![CalledTool {
-            id: format!("call_{name}"),
-            name: name.to_string(),
-            arguments: "{}".to_string(),
-        }])
+        Turn::ToolCalls {
+            content: String::new(),
+            calls: vec![CalledTool {
+                id: format!("call_{name}"),
+                name: name.to_string(),
+                arguments: "{}".to_string(),
+            }],
+        }
     }
 
     #[test]
@@ -454,5 +464,43 @@ mod tests {
             .and_then(|m| m["content"].as_str())
             .expect("the orphaned tool result is restated as assistant prose");
         assert!(restated.contains(&wrapped), "{restated}");
+    }
+
+    #[test]
+    fn a_tool_calls_turn_preserves_assistant_prose_and_counts_it_towards_the_budget() {
+        let mut history = History::new(1_000);
+        history.push(Turn::ToolCalls {
+            content: String::new(),
+            calls: vec![CalledTool {
+                id: "call_1".to_string(),
+                name: "list_books".to_string(),
+                arguments: "{}".to_string(),
+            }],
+        });
+        history.push(Turn::ToolCalls {
+            content: "Checking the library.".to_string(),
+            calls: vec![CalledTool {
+                id: "call_2".to_string(),
+                name: "search_articles".to_string(),
+                arguments: r#"{"query":"BGP"}"#.to_string(),
+            }],
+        });
+
+        let messages = history.messages("sys");
+        assert_eq!(messages[1]["content"], "");
+        assert_eq!(messages[2]["content"], "Checking the library.");
+
+        // Prose length is counted in the budget so a large preamble evicts older turns.
+        let mut tight = History::new(80);
+        tight.push(Turn::User("old question".to_string()));
+        tight.push(Turn::ToolCalls {
+            content: "p".repeat(75),
+            calls: vec![CalledTool {
+                id: "call_3".to_string(),
+                name: "list_books".to_string(),
+                arguments: "{}".to_string(),
+            }],
+        });
+        assert!(!contents(&tight).contains(&"old question".to_string()));
     }
 }
