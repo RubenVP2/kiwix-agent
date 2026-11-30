@@ -36,11 +36,25 @@ pub async fn dispatch(server: &KiwixServer, name: &str, arguments: &str) -> Stri
         },
         "list_books" => text_of(server.list_books().await),
         other => format!(
-            "Unknown tool `{other}`. The available tools are get_article, list_books \
-             and search_articles."
+            "Unknown tool `{other}`. The available tools are {}.",
+            available_tool_names()
         ),
     };
     wrap_tool_result(name, &raw)
+}
+
+fn available_tool_names() -> String {
+    let mut names: Vec<String> = KiwixServer::tool_router()
+        .list_all()
+        .into_iter()
+        .map(|tool| tool.name.into_owned())
+        .collect();
+    names.sort_unstable();
+    match names.as_slice() {
+        [] => String::new(),
+        [only] => only.clone(),
+        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    }
 }
 
 // Library content is untrusted data, so every chat tool result is framed in `<tool_result>`
