@@ -24,10 +24,24 @@ chat = [
     "dep:futures-util",
 ]
 
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+rc_mutex = "warn"
+inefficient_to_string = "warn"
+explicit_iter_loop = "warn"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
+
 [dependencies]
 # default-features off: the defaults add a second base64 (0.23 next to reqwest's 0.22) that
 # nothing here uses — every tool result is a text block.
-rmcp = { version = "3.1", default-features = false, features = [
+rmcp = { version = "3.12", default-features = false, features = [
     "server",
     "macros",
     "transport-io",
