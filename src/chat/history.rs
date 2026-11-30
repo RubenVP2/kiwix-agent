@@ -136,8 +136,14 @@ impl History {
                 return;
             }
             let (replacement, current) = match &self.turns[index] {
-                Turn::Tool { name, content, .. } if !content.contains(DROPPED_MARKER) => {
-                    (dropped(name), content.len())
+                Turn::Tool { name, content, .. } => {
+                    let replacement = dropped(name);
+                    // Exact match rather than substring: an untrusted article could mention
+                    // `DROPPED_MARKER` verbatim and otherwise dodge eviction.
+                    if content == &replacement {
+                        continue;
+                    }
+                    (replacement, content.len())
                 }
                 _ => continue,
             };
@@ -158,7 +164,7 @@ impl History {
         for index in 0..self.turns.len() {
             let (restated, before) = match &self.turns[index] {
                 Turn::Tool { id, name, content } => (
-                    format!("{name} returned: {content}"),
+                    format!("{name} returned:\n{content}"),
                     id.len() + name.len() + content.len(),
                 ),
                 _ => break,
@@ -391,5 +397,62 @@ mod tests {
                 .any(|text| text.contains("a routing protocol")),
             "the fetched text has to survive in some form"
         );
+    }
+
+    #[test]
+    fn wrapped_tool_results_are_evicted_even_when_the_article_mentions_the_dropped_marker() {
+        use crate::chat::tools::wrap_tool_result;
+
+        let mut history = History::new(450);
+        let sneaky = format!("article quoting '{DROPPED_MARKER}' {}", "a".repeat(200));
+        history.push(Turn::User("first".to_string()));
+        history.push(tool(
+            "get_article",
+            wrap_tool_result("get_article", &sneaky),
+        ));
+        history.push(Turn::User("second".to_string()));
+        history.push(tool(
+            "get_article",
+            wrap_tool_result("get_article", &"b".repeat(200)),
+        ));
+
+        let contents = contents(&history);
+
+        assert!(contents.contains(&dropped("get_article")), "{contents:?}");
+        assert!(
+            !contents.iter().any(|text| text.contains("article quoting")),
+            "the older wrapped result must be replaced even when it quotes DROPPED_MARKER"
+        );
+        assert!(
+            contents
+                .iter()
+                .any(|text| text.contains("<tool_result name=\"get_article\">")
+                    && text.contains("bbb")
+                    && text.ends_with("</tool_result>")),
+            "{contents:?}"
+        );
+    }
+
+    #[test]
+    fn an_orphaned_wrapped_tool_result_keeps_its_delimiters_intact() {
+        use crate::chat::tools::wrap_tool_result;
+
+        let wrapped = wrap_tool_result("get_article", "a routing protocol");
+        let mut history = History::new(wrapped.len() + 30);
+        history.push(Turn::User("what is BGP".to_string()));
+        history.push(called("get_article"));
+        history.push(tool("get_article", wrapped.clone()));
+
+        let messages = history.messages("sys");
+        assert!(
+            !messages.iter().any(|m| m["role"] == "tool"),
+            "{messages:?}"
+        );
+        let restated = messages
+            .iter()
+            .find(|m| m["role"] == "assistant")
+            .and_then(|m| m["content"].as_str())
+            .expect("the orphaned tool result is restated as assistant prose");
+        assert!(restated.contains(&wrapped), "{restated}");
     }
 }
