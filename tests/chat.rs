@@ -749,7 +749,7 @@ async fn a_browser_that_disconnects_stops_the_generation() {
 }
 
 #[tokio::test]
-async fn only_the_final_rounds_prose_is_stored_as_the_answer() {
+async fn prose_from_a_tool_round_stays_on_the_tool_calls_turn_and_is_replayed() {
     let kiwix = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/search"))
@@ -763,6 +763,7 @@ async fn only_the_final_rounds_prose_is_stored_as_the_answer() {
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
         .and(body_string_contains("Search results for"))
+        .and(body_string_contains("Let me look that up."))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             sse(&[r#"{"choices":[{"delta":{"content":"a PHP array"}}]}"#]),
             "text/event-stream",
@@ -790,18 +791,14 @@ async fn only_the_final_rounds_prose_is_stored_as_the_answer() {
 
     assert_eq!(answer_text(&updates), "Let me look that up.a PHP array");
 
-    let contents: Vec<String> = history
-        .messages("sys")
-        .into_iter()
-        .map(|message| message["content"].as_str().unwrap_or_default().to_string())
-        .collect();
+    let messages = history.messages("sys");
+    assert_eq!(messages[2]["role"], "assistant");
+    assert_eq!(messages[2]["content"], "Let me look that up.");
+    assert!(!messages[2]["tool_calls"].is_null());
 
-    assert!(
-        !contents
-            .iter()
-            .any(|text| text.contains("Let me look that up"))
-    );
-    assert!(contents.contains(&"a PHP array".to_string()));
+    assert_eq!(messages[4]["role"], "assistant");
+    assert_eq!(messages[4]["content"], "a PHP array");
+    assert!(messages[4]["tool_calls"].is_null());
 }
 
 #[tokio::test]

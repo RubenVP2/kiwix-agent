@@ -134,8 +134,9 @@ impl Chat {
                 return Ok(completion.content);
             }
 
-            history.push(Turn::ToolCalls(
-                completion
+            history.push(Turn::ToolCalls {
+                content: completion.content,
+                calls: completion
                     .tool_calls
                     .iter()
                     .map(|call| CalledTool {
@@ -144,7 +145,7 @@ impl Chat {
                         arguments: call.arguments.clone(),
                     })
                     .collect(),
-            ));
+            });
 
             for call in completion.tool_calls {
                 let sent = updates
