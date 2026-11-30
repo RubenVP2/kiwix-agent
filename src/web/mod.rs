@@ -22,6 +22,7 @@ use tokio::net::TcpListener;
 use crate::chat::{Chat, Update};
 use crate::config::{
     MAX_QUESTION_BYTES, MAX_SESSIONS, MIN_QUESTION_BYTES, MIN_TURN_CHARS, QUESTION_BUDGET_SHARE,
+    answer_reserve_chars,
 };
 use crate::log_info;
 use crate::log_warn;
@@ -53,15 +54,23 @@ pub struct State {
     max_question_bytes: usize,
 }
 
+// `--context-chars` bounds the whole context window, so the system prompt, the tool schemas, and
+// the reserve for the model's answer come out before the turns share what is left.
+fn turn_budget(context_chars: usize, fixed_chars: usize) -> usize {
+    context_chars
+        .saturating_sub(fixed_chars)
+        .saturating_sub(answer_reserve_chars(context_chars))
+}
+
 impl State {
     pub fn new(chat: Chat, config: &WebConfig) -> Self {
-        // `--context-chars` bounds everything that reaches llama-server, so the system prompt and
-        // the tool schemas are taken out of it before the turns are given what is left.
-        let turns = config.context_chars.saturating_sub(chat.fixed_chars());
+        let reserve = answer_reserve_chars(config.context_chars);
+        let turns = turn_budget(config.context_chars, chat.fixed_chars());
         if turns < MIN_TURN_CHARS {
             log_warn!(
                 "--context-chars {} leaves under {MIN_TURN_CHARS} characters for the conversation \
-                 after the {} the system prompt and tool schemas take",
+                 after the {} the system prompt and tool schemas take and the {reserve} reserved \
+                 for the answer",
                 config.context_chars,
                 chat.fixed_chars()
             );
@@ -270,6 +279,79 @@ mod tests {
         assert!(
             body.contains(r#"data: {"error":"The request failed unexpectedly."}"#),
             "{body}"
+        );
+    }
+
+    use crate::chat::history::Turn;
+    use crate::config::Config;
+
+    fn test_state(context_chars: usize) -> (State, usize) {
+        let llama_url = "http://127.0.0.1:8081".parse().expect("a valid URL");
+        let chat = Chat::new(&Config::default(), &llama_url, 4).expect("the chat builds");
+        let fixed = chat.fixed_chars();
+        let config = WebConfig {
+            listen: "127.0.0.1:0".parse().expect("a valid address"),
+            max_concurrent: 1,
+            max_queued: 4,
+            context_chars,
+        };
+        (State::new(chat, &config), fixed)
+    }
+
+    #[test]
+    fn turn_budget_subtracts_the_fixed_overhead_and_the_answer_reserve() {
+        assert_eq!(turn_budget(6_000, 2_400), 2_100);
+        assert_eq!(turn_budget(8_000, 2_400), 3_600);
+    }
+
+    #[test]
+    fn turn_budget_saturates_at_zero_when_context_is_too_small() {
+        assert_eq!(turn_budget(2_000, 2_400), 0);
+        assert_eq!(turn_budget(3_000, 2_400), 0);
+    }
+
+    #[tokio::test]
+    async fn state_new_deducts_the_answer_reserve_from_session_history() {
+        let context_chars = 6_000;
+        let (state, fixed) = test_state(context_chars);
+        let turns_budget = turn_budget(context_chars, fixed);
+        let without_reserve = context_chars - fixed;
+        assert!(turns_budget < without_reserve);
+
+        // Two turns whose combined length exceeds the reserved budget but would have fit without
+        // the answer reserve: the first must be evicted.
+        let half = (turns_budget + without_reserve) / 4;
+        assert!(half * 2 > turns_budget);
+        assert!(half * 2 < without_reserve);
+
+        let session = state.sessions.get("phone").await;
+        let mut history = session.lock().await;
+        history.push(Turn::User("a".repeat(half)));
+        history.push(Turn::User("b".repeat(half)));
+
+        let messages = history.messages("sys");
+        assert_eq!(
+            messages.len(),
+            2,
+            "only system + the newest turn should fit"
+        );
+        assert!(messages[1]["content"].as_str().unwrap().starts_with('b'));
+    }
+
+    #[tokio::test]
+    async fn state_new_floors_the_session_budget_at_min_turn_chars() {
+        let (state, _fixed) = test_state(1_000);
+        let session = state.sessions.get("phone").await;
+        let mut history = session.lock().await;
+        let piece = MIN_TURN_CHARS / 2;
+        history.push(Turn::User("a".repeat(piece)));
+        history.push(Turn::User("b".repeat(piece)));
+
+        let messages = history.messages("sys");
+        assert_eq!(
+            messages.len(),
+            3,
+            "system + both turns fit in MIN_TURN_CHARS"
         );
     }
 }

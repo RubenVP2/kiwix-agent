@@ -11,6 +11,21 @@ UUID it would be tempting to use is rejected by `books.name`. Articles come from
 `/raw/<book>/content/<path>`, falling back to the private `/content/<book>/<path>` on a 404 because
 a book root has no `/raw` form, and are rendered through an html5ever DOM.
 
+## Context budget
+
+Chat history is budgeted in English-character equivalents (`chat::history::cost`) rather than raw
+UTF-8 bytes or real tokens. Bundling a tokenizer would add binary weight and still disagree with
+whatever GGUF model `llama-server` is serving, while calling `/tokenize` would add an extra round
+trip per turn. Counting ASCII characters as 1 and non-ASCII scalar values as 4 tracks the rough
+ratio between English (~4 chars/token) and CJK/Cyrillic (~1 char/token), slightly overestimating
+accented Latin on the safe side, and keeps `History`'s running total O(1) per push.
+
+Before turns are budgeted in `web::State::new`, the server deducts both the fixed prompt overhead
+(system prompt + tool schemas, measured with the same `cost` function) and an answer reserve of a
+quarter of `--context-chars` (floored at 512), since the generated reply shares the same context
+window. The HTTP body cap on `/chat` (`max_question_bytes`) stays in raw bytes because it bounds
+request parsing rather than token count.
+
 ## Footprint
 
 The Pi Zero 2W has 512 MB of RAM and boots off an SD card, so the build is tuned for size and idle
