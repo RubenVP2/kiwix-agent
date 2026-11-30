@@ -1,0 +1,34 @@
+# cargo-deny v2 configuration (used by `cargo deny check` and CI).
+
+[graph]
+all-features = true
+no-default-features = false
+
+[advisories]
+# Vulnerabilities are denied by default in cargo-deny v2 unless explicitly ignored.
+yanked = "warn"
+unmaintained = "all"
+ignore = []
+
+[licenses]
+# Kept to the exact SPDX identifiers present in Cargo.lock so new license families
+# require an explicit review.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "ISC",
+    "MPL-2.0",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
