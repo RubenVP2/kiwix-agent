@@ -11,6 +11,9 @@ pub enum KiwixError {
     #[error("llama-server reported: {message}")]
     Model { message: String },
 
+    #[error("invalid llama API key: header values may only contain visible ASCII characters")]
+    InvalidApiKey,
+
     // The `<detail>` elements are the part that says why.
     #[error("Kiwix returned HTTP {status}: {message}")]
     Api {
