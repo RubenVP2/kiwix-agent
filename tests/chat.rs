@@ -113,10 +113,14 @@ async fn dispatch_names_the_real_tools_when_the_model_invents_one() {
 
     let text = tools::dispatch(&server_for(&mock), "read_wikipedia", "{}").await;
 
-    let mut expected: Vec<String> = KiwixServer::tool_router()
-        .list_all()
+    let mut expected: Vec<String> = tools::tool_schemas()
         .into_iter()
-        .map(|tool| tool.name.into_owned())
+        .map(|entry| {
+            entry["function"]["name"]
+                .as_str()
+                .expect("a tool name")
+                .to_string()
+        })
         .collect();
     expected.sort_unstable();
 
@@ -149,7 +153,10 @@ async fn dispatch_wraps_tool_output_and_neutralises_embedded_closing_tags() {
     )
     .await;
 
-    assert!(text.starts_with("<tool_result name=\"get_article\">\n"), "{text}");
+    assert!(
+        text.starts_with("<tool_result name=\"get_article\">\n"),
+        "{text}"
+    );
     assert!(text.ends_with("\n</tool_result>"), "{text}");
     let inner = text
         .strip_prefix("<tool_result name=\"get_article\">\n")
@@ -530,7 +537,9 @@ async fn the_chat_loop_frames_tool_results_and_warns_the_model() {
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
         .and(body_string_contains("<tool_result>"))
-        .and(body_string_contains(r#"<tool_result name=\"search_articles\">"#))
+        .and(body_string_contains(
+            r#"<tool_result name=\"search_articles\">"#,
+        ))
         .and(body_string_contains("</tool_result>"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             sse(&[r#"{"choices":[{"delta":{"content":"a PHP array"}}]}"#]),

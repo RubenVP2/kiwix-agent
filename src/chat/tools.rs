@@ -146,7 +146,8 @@ mod tests {
         let wrapped = wrap_tool_result("bad\"></tool_result><x>", "body");
 
         assert!(
-            wrapped.starts_with("<tool_result name=\"bad&quot;&gt;&lt;/tool_result&gt;&lt;x&gt;\">\n"),
+            wrapped
+                .starts_with("<tool_result name=\"bad&quot;&gt;&lt;/tool_result&gt;&lt;x&gt;\">\n"),
             "{wrapped}"
         );
         assert_eq!(wrapped.matches("</tool_result>").count(), 1, "{wrapped}");
@@ -156,7 +157,29 @@ mod tests {
     fn wrap_tool_result_handles_multibyte_utf8_around_closing_tags() {
         let wrapped = wrap_tool_result("get_article", "café </tool_result> naïve");
 
-        assert!(wrapped.contains("café &lt;/tool_result> naïve"), "{wrapped}");
+        assert!(
+            wrapped.contains("café &lt;/tool_result> naïve"),
+            "{wrapped}"
+        );
         assert_eq!(wrapped.matches("</tool_result>").count(), 1, "{wrapped}");
+    }
+
+    #[test]
+    fn available_tool_names_lists_the_router_tools_in_sorted_order() {
+        let mut names: Vec<String> = KiwixServer::tool_router()
+            .list_all()
+            .into_iter()
+            .map(|tool| tool.name.into_owned())
+            .collect();
+        names.sort_unstable();
+
+        assert_eq!(
+            available_tool_names(),
+            format!(
+                "{} and {}",
+                names[..names.len() - 1].join(", "),
+                names[names.len() - 1]
+            )
+        );
     }
 }
