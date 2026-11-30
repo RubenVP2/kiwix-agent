@@ -30,9 +30,20 @@ pub const CHAT_MAX_ARTICLE_CHARS: usize = 2_000;
 
 pub const MAX_SESSIONS: usize = 8;
 
-// Floor for what is left of the context budget once the system prompt and the tool schemas are
-// deducted: below this, no conversation fits and every turn would be evicted as it arrives.
+// Floor for what is left of the context budget once the system prompt, the tool schemas, and the
+// answer reserve are deducted: below this, no conversation fits and every turn would be evicted as
+// it arrives.
 pub const MIN_TURN_CHARS: usize = 512;
+
+// The model generates its reply inside the same context window as the prompt, so a quarter of the
+// budget (at least `MIN_ANSWER_RESERVE_CHARS`) is held back before turns are sized.
+pub const ANSWER_RESERVE_SHARE: usize = 4;
+
+pub const MIN_ANSWER_RESERVE_CHARS: usize = 512;
+
+pub fn answer_reserve_chars(context_chars: usize) -> usize {
+    (context_chars / ANSWER_RESERVE_SHARE).max(MIN_ANSWER_RESERVE_CHARS)
+}
 
 // One question may claim this fraction of the context budget; the rest has to hold the answer and
 // whatever the tools return.
@@ -77,5 +88,26 @@ impl Default for Config {
                 .parse()
                 .expect("DEFAULT_KIWIX_URL is a valid URL"),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answer_reserve_claims_a_quarter_of_the_context_budget() {
+        assert_eq!(answer_reserve_chars(DEFAULT_CONTEXT_CHARS), 1_500);
+        assert_eq!(answer_reserve_chars(8_000), 2_000);
+    }
+
+    #[test]
+    fn answer_reserve_never_drops_below_its_floor() {
+        assert_eq!(answer_reserve_chars(0), MIN_ANSWER_RESERVE_CHARS);
+        assert_eq!(answer_reserve_chars(1_000), MIN_ANSWER_RESERVE_CHARS);
+        assert_eq!(
+            answer_reserve_chars(MIN_ANSWER_RESERVE_CHARS * ANSWER_RESERVE_SHARE),
+            MIN_ANSWER_RESERVE_CHARS
+        );
     }
 }

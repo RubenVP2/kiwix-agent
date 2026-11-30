@@ -6,6 +6,25 @@ pub fn dropped(name: &str) -> String {
     format!("(the {name} result {DROPPED_MARKER}; narrow the query or lower `limit`)")
 }
 
+// Non-ASCII characters (CJK, Cyrillic, Arabic, emoji, accented Latin) typically tokenise to
+// roughly one token each, whereas English ASCII averages around four characters per token.
+// Counting ASCII as 1 and non-ASCII scalar values as 4 keeps `--context-chars` calibrated in
+// English-character equivalents without pulling in a tokenizer or calling `/tokenize`. Accented
+// Latin is slightly overestimated (often ~2 chars/token), which errs on the safe side.
+const NON_ASCII_CHAR_COST: usize = 4;
+
+pub fn cost(text: &str) -> usize {
+    text.chars()
+        .map(|ch| {
+            if ch.is_ascii() {
+                1
+            } else {
+                NON_ASCII_CHAR_COST
+            }
+        })
+        .sum()
+}
+
 pub struct CalledTool {
     pub id: String,
     pub name: String,
@@ -32,15 +51,15 @@ pub enum Turn {
 impl Turn {
     fn len(&self) -> usize {
         match self {
-            Turn::User(text) | Turn::Assistant(text) => text.len(),
+            Turn::User(text) | Turn::Assistant(text) => cost(text),
             Turn::ToolCalls { content, calls } => {
-                content.len()
+                cost(content)
                     + calls
                         .iter()
-                        .map(|call| call.id.len() + call.name.len() + call.arguments.len())
+                        .map(|call| cost(&call.id) + cost(&call.name) + cost(&call.arguments))
                         .sum::<usize>()
             }
-            Turn::Tool { id, name, content } => id.len() + name.len() + content.len(),
+            Turn::Tool { id, name, content } => cost(id) + cost(name) + cost(content),
         }
     }
 
@@ -150,14 +169,15 @@ impl History {
                     if content == &replacement {
                         continue;
                     }
-                    (replacement, content.len())
+                    (replacement, cost(content))
                 }
                 _ => continue,
             };
-            if index == last && self.total - current + replacement.len() > self.budget {
+            let replacement_cost = cost(&replacement);
+            if index == last && self.total - current + replacement_cost > self.budget {
                 continue;
             }
-            self.total = self.total - current + replacement.len();
+            self.total = self.total - current + replacement_cost;
             if let Turn::Tool { content, .. } = &mut self.turns[index] {
                 *content = replacement;
             }
@@ -172,12 +192,12 @@ impl History {
             let (restated, before) = match &self.turns[index] {
                 Turn::Tool { id, name, content } => (
                     format!("{name} returned:\n{content}"),
-                    id.len() + name.len() + content.len(),
+                    cost(id) + cost(name) + cost(content),
                 ),
                 _ => break,
             };
 
-            self.total = self.total - before + restated.len();
+            self.total = self.total - before + cost(&restated);
             self.turns[index] = Turn::Assistant(restated);
         }
     }
@@ -502,5 +522,52 @@ mod tests {
             }],
         });
         assert!(!contents(&tight).contains(&"old question".to_string()));
+    }
+
+    #[test]
+    fn cost_counts_ascii_at_one_and_non_ascii_characters_at_four() {
+        assert_eq!(cost(""), 0);
+        assert_eq!(cost("hello world"), 11);
+        // Accented Latin: 3 ASCII + 1 non-ASCII (`é`, 2 UTF-8 bytes) = 7.
+        assert_eq!(cost("café"), 7);
+        // CJK: 3 characters (9 UTF-8 bytes), each costing 4 = 12.
+        assert_eq!(cost("日本語"), 12);
+        // Emoji: 1 scalar value (4 UTF-8 bytes) = 4.
+        assert_eq!(cost("🦀"), 4);
+    }
+
+    #[test]
+    fn cjk_evicts_earlier_than_the_same_number_of_ascii_bytes() {
+        // 30 UTF-8 bytes each: 30 ASCII chars (cost 30) vs 10 CJK chars (cost 40).
+        let ascii_turn = "a".repeat(30);
+        let cjk_turn = "中".repeat(10);
+        assert_eq!(ascii_turn.len(), cjk_turn.len());
+
+        // Budget of 70 fits two ASCII turns (60) but not two CJK turns (80).
+        let mut ascii_history = History::new(70);
+        ascii_history.push(Turn::User(ascii_turn.clone()));
+        ascii_history.push(Turn::User(ascii_turn));
+
+        let mut cjk_history = History::new(70);
+        cjk_history.push(Turn::User(cjk_turn.clone()));
+        cjk_history.push(Turn::User(cjk_turn));
+
+        // System message + 2 surviving turns vs system message + 1 surviving turn.
+        assert_eq!(contents(&ascii_history).len(), 3);
+        assert_eq!(contents(&cjk_history).len(), 2);
+    }
+
+    #[test]
+    fn running_total_matches_turn_costs_across_non_ascii_eviction_and_rewind() {
+        let mut history = History::new(100);
+        history.push(Turn::User("日本語の質問".to_string()));
+        history.push(called("get_article"));
+        history.push(tool("get_article", "中".repeat(20)));
+        let mark = history.mark();
+        history.push(Turn::User("café 🦀".to_string()));
+        history.rewind(mark);
+
+        let recomputed: usize = history.turns.iter().map(Turn::len).sum();
+        assert_eq!(history.total, recomputed);
     }
 }

@@ -46,10 +46,10 @@ pub struct Chat {
 impl Chat {
     pub fn new(config: &Config, llama_url: &Url, max_tool_rounds: u32) -> Result<Self, KiwixError> {
         let tools = tools::tool_schemas();
-        let fixed_chars = SYSTEM_PROMPT.len()
+        let fixed_chars = history::cost(SYSTEM_PROMPT)
             + tools
                 .iter()
-                .map(|tool| tool.to_string().len())
+                .map(|tool| history::cost(&tool.to_string()))
                 .sum::<usize>();
 
         Ok(Self {
