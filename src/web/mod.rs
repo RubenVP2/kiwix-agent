@@ -4,6 +4,7 @@ pub mod sessions;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -52,6 +53,7 @@ pub struct State {
     gate: Gate,
     sessions: Sessions,
     max_question_bytes: usize,
+    next_request_id: AtomicU64,
 }
 
 // `--context-chars` bounds the whole context window, so the system prompt, the tool schemas, and
@@ -83,8 +85,13 @@ impl State {
             // rejected by the model's context window.
             max_question_bytes: (config.context_chars / QUESTION_BUDGET_SHARE)
                 .clamp(MIN_QUESTION_BYTES, MAX_QUESTION_BYTES),
+            next_request_id: AtomicU64::new(1),
             chat,
         }
+    }
+
+    pub fn next_request_id(&self) -> u64 {
+        self.next_request_id.fetch_add(1, Ordering::Relaxed)
     }
 }
 
@@ -188,6 +195,7 @@ where
         );
     };
 
+    let request_id = state.next_request_id();
     let (updates, receiver) = tokio::sync::mpsc::channel::<Update>(64);
 
     let worker = tokio::task::spawn(async move {
@@ -202,7 +210,10 @@ where
 
         let history = state.sessions.get(&ask.session).await;
         let mut history = history.lock().await;
-        state.chat.answer(&mut history, ask.message, updates).await;
+        state
+            .chat
+            .answer_request(request_id, &mut history, ask.message, updates)
+            .await;
     });
 
     stream_updates(receiver, worker)
@@ -257,6 +268,9 @@ fn encode(update: &Update) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::history::Turn;
+    use crate::config::Config;
+    use url::Url;
 
     #[tokio::test]
     async fn a_panicking_chat_task_sends_a_failed_event_and_closes_the_stream() {
@@ -281,9 +295,6 @@ mod tests {
             "{body}"
         );
     }
-
-    use crate::chat::history::Turn;
-    use crate::config::Config;
 
     fn test_state(context_chars: usize) -> (State, usize) {
         let llama_url = "http://127.0.0.1:8081".parse().expect("a valid URL");
@@ -353,5 +364,23 @@ mod tests {
             3,
             "system + both turns fit in MIN_TURN_CHARS"
         );
+    }
+
+    #[test]
+    fn request_ids_increase_monotonically_from_one() {
+        let kiwix = Url::parse("http://127.0.0.1:8080").expect("valid URL");
+        let llama = Url::parse("http://127.0.0.1:8081").expect("valid URL");
+        let chat = Chat::new(&Config::new(kiwix), &llama, 4).expect("chat builds");
+        let config = WebConfig {
+            listen: "127.0.0.1:0".parse().expect("valid address"),
+            max_concurrent: 1,
+            max_queued: 4,
+            context_chars: 6_000,
+        };
+        let state = State::new(chat, &config);
+
+        assert_eq!(state.next_request_id(), 1);
+        assert_eq!(state.next_request_id(), 2);
+        assert_eq!(state.next_request_id(), 3);
     }
 }
