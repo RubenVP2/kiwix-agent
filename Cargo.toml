@@ -86,7 +86,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 opt-level = "s"
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+# Unwind (the default) rather than `panic = "abort"`: `KiwixServer::render` runs html5ever and
+# html2text inside `spawn_blocking` and turns a `JoinError` into a fallback message, so one
+# malformed article fails one tool call instead of taking down the whole server.
 strip = true
 
 # The one CPU-bound crate: it parses every article. Costs 16 KB of binary (measured) for

@@ -48,6 +48,8 @@ pub struct KiwixServer {
     client: KiwixClient,
     max_article_chars: usize,
     tool_router: ToolRouter<Self>,
+    #[cfg(test)]
+    render_fn: fn(String, usize, usize) -> String,
 }
 
 #[tool_router(vis = "pub(crate)")]
@@ -57,6 +59,8 @@ impl KiwixServer {
             client: KiwixClient::new(config)?,
             max_article_chars: config.max_article_chars,
             tool_router: Self::tool_router(),
+            #[cfg(test)]
+            render_fn: markdown,
         })
     }
 
@@ -134,13 +138,12 @@ impl KiwixServer {
     // and every answer already streaming.
     async fn render(&self, body: String, offset: usize) -> String {
         let max_article_chars = self.max_article_chars;
+        #[cfg(test)]
+        let render_fn = self.render_fn;
+        #[cfg(not(test))]
+        let render_fn = markdown;
 
-        tokio::task::spawn_blocking(move || markdown(body, offset, max_article_chars))
-            .await
-            .unwrap_or_else(|err| {
-                log_warn!("rendering the article failed: {err}");
-                "The article could not be rendered.".to_string()
-            })
+        run_render(move || render_fn(body, offset, max_article_chars)).await
     }
 
     #[tool(
@@ -189,6 +192,18 @@ impl KiwixServer {
 
         format!("Failed to {action}: {}", err.user_message())
     }
+}
+
+async fn run_render<F>(render: F) -> String
+where
+    F: FnOnce() -> String + Send + 'static,
+{
+    tokio::task::spawn_blocking(render)
+        .await
+        .unwrap_or_else(|err| {
+            log_warn!("rendering the article failed: {err}");
+            "The article could not be rendered.".to_string()
+        })
 }
 
 fn markdown(body: String, offset: usize, max_article_chars: usize) -> String {
@@ -265,5 +280,67 @@ mod tests {
         for property in ["url", "book", "offset"] {
             assert!(schema.contains(property), "{property} missing: {schema}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_panic_while_rendering_one_article_fails_only_that_call() {
+        use url::Url;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let mock = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/raw/wiki/content/bad"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("<html>boom</html>"))
+            .mount(&mock)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/raw/wiki/content/good"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string("<html><body><p>ok</p></body></html>"),
+            )
+            .mount(&mock)
+            .await;
+
+        let base = Url::parse(&mock.uri()).expect("mock server exposes a valid URL");
+        let mut server = KiwixServer::new(&Config::new(base)).expect("server builds");
+        server.render_fn = |body, offset, max_chars| {
+            if body.contains("boom") {
+                panic!("simulated parser panic");
+            }
+            markdown(body, offset, max_chars)
+        };
+
+        let bad = server
+            .get_article(Parameters(GetArticleArgs {
+                url: "bad".to_string(),
+                book: Some("wiki".to_string()),
+                offset: None,
+            }))
+            .await
+            .expect("tool call does not fail at the protocol layer");
+        let bad_text: String = bad
+            .content
+            .iter()
+            .filter_map(|block| block.as_text())
+            .map(|text| text.text.as_str())
+            .collect();
+        assert_eq!(bad_text, "The article could not be rendered.");
+
+        let good = server
+            .get_article(Parameters(GetArticleArgs {
+                url: "good".to_string(),
+                book: Some("wiki".to_string()),
+                offset: None,
+            }))
+            .await
+            .expect("subsequent calls still succeed");
+        let good_text: String = good
+            .content
+            .iter()
+            .filter_map(|block| block.as_text())
+            .map(|text| text.text.as_str())
+            .collect();
+        assert!(good_text.contains("ok"), "{good_text}");
     }
 }

@@ -67,8 +67,10 @@ impl Chat {
     }
 
     pub async fn answer(&self, history: &mut History, question: String, updates: Sender<Update>) {
-        let mark = history.mark();
-        history.push(Turn::User(question));
+        // Rewinds on unwind as well as on error, so a panicking turn cannot leave an orphaned
+        // user or tool-calls entry in the session history.
+        let guard = RewindGuard::new(history);
+        guard.history.push(Turn::User(question));
 
         let (tokens, mut sink) = tokio::sync::mpsc::channel::<String>(64);
         let forward = updates.clone();
@@ -81,23 +83,29 @@ impl Chat {
             true
         });
 
-        let outcome = self.rounds(history, &tokens, &updates).await;
+        let outcome = self.rounds(guard.history, &tokens, &updates).await;
         drop(tokens);
-        let connected = pump.await.unwrap_or(false);
+        let connected = match pump.await {
+            Ok(connected) => connected,
+            Err(err) => {
+                log_warn!("token pump failed: {err}");
+                false
+            }
+        };
 
         match outcome {
             Ok(answer) if connected && !answer.is_empty() => {
-                history.push(Turn::Assistant(answer));
+                guard.commit(Turn::Assistant(answer));
                 let _ = updates.send(Update::Done).await;
             }
             // Nothing was delivered, so the exchange is rolled back rather than left as a question
             // with no answer, which the next round would replay as unfinished business.
             Ok(_) => {
-                history.rewind(mark);
+                drop(guard);
                 let _ = updates.send(Update::Done).await;
             }
             Err(reason) => {
-                history.rewind(mark);
+                drop(guard);
                 let _ = updates.send(Update::Failed(reason)).await;
             }
         }
@@ -165,4 +173,65 @@ impl Chat {
 // second is healthy, and `--timeout-secs` is sized for Kiwix requests rather than for inference.
 fn stream_idle_timeout(request: Duration) -> Duration {
     request.max(Duration::from_secs(300))
+}
+
+struct RewindGuard<'a> {
+    history: &'a mut History,
+    mark: usize,
+    committed: bool,
+}
+
+impl<'a> RewindGuard<'a> {
+    fn new(history: &'a mut History) -> Self {
+        let mark = history.mark();
+        Self {
+            history,
+            mark,
+            committed: false,
+        }
+    }
+
+    fn commit(mut self, turn: Turn) {
+        self.history.push(turn);
+        self.committed = true;
+    }
+}
+
+impl Drop for RewindGuard<'_> {
+    fn drop(&mut self) {
+        if !self.committed {
+            self.history.rewind(self.mark);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_during_a_turn_rewinds_the_history() {
+        let mut history = History::new(4_000);
+        history.push(Turn::User("earlier".to_string()));
+        history.push(Turn::Assistant("kept".to_string()));
+
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let guard = RewindGuard::new(&mut history);
+            guard.history.push(Turn::User("interrupted".to_string()));
+            guard.history.push(Turn::ToolCalls(vec![CalledTool {
+                id: "1".to_string(),
+                name: "get_article".to_string(),
+                arguments: "{}".to_string(),
+            }]));
+            panic!("simulated mid-turn panic");
+        }));
+
+        assert!(panicked.is_err());
+        let contents: Vec<String> = history
+            .messages("sys")
+            .into_iter()
+            .map(|msg| msg["content"].as_str().unwrap_or_default().to_string())
+            .collect();
+        assert_eq!(contents, ["sys", "earlier", "kept"]);
+    }
 }
