@@ -1,5 +1,7 @@
 # kiwix-agent
 
+[![CI](https://github.com/RubenVP2/kiwix-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/RubenVP2/kiwix-agent/actions/workflows/ci.yml)
+
 kiwix-agent is an MCP server that hands a client three tools for reading offline Wikipedia, or any
 other ZIM archive, out of a local [Kiwix](https://www.kiwix.org/) server. Its second mode turns the
 same binary into a browser [chat page](doc/chat.md) driven by a local LLM.
@@ -90,7 +92,8 @@ obey the same rule: kiwix-serve may redirect within itself, a book root to its m
 instance, but the request stops at any `Location` header that points off the configured origin.
 
 Chat mode calls these same three tools in-process, over the same guardrails: there's no separate
-HTTP hop between the two.
+HTTP hop between the two, and tool results handed to the model are wrapped in `<tool_result>`
+delimiters so article text is treated as untrusted reference data.
 
 ## Documentation
 
@@ -101,7 +104,7 @@ HTTP hop between the two.
 | [doc/docker.md](doc/docker.md) | the compose stack, and running MCP without it |
 | [doc/zim.md](doc/zim.md) | choosing an archive, and why an answer came back empty |
 | [doc/evals.md](doc/evals.md) | end-to-end evaluation harness against a live model |
-| [doc/internals.md](doc/internals.md) | Kiwix HTTP usage, footprint, tests |
+| [doc/internals.md](doc/internals.md) | Kiwix HTTP usage, footprint, tests, CI |
 
 ## License
 
