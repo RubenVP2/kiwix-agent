@@ -86,9 +86,12 @@ quarter of `--context-chars`, between 512 bytes and 8 KB.
 
 Each browser keeps its own conversation, up to 8 of them at a time on the server, and the page
 replays its last 40 turns from `localStorage`, because the server remembers a conversation across a
-reload and the reader should see what the model still answers from. `--context-chars` bounds
-everything sent to llama-server, so the system prompt and the tool schemas come out of it first and
-the turns share what is left: oldest tool results dropped first, then oldest turns. An exchange that
+reload and the reader should see what the model still answers from. `--context-chars` sizes the
+whole context window in English-character equivalents — ASCII characters count as 1 and non-ASCII
+characters as 4, since CJK, Cyrillic and similar scripts typically tokenise near one token per
+character rather than four. The system prompt, the tool schemas, and a quarter of the budget (at
+least 512) reserved for the model's answer come out first, and the turns share what is left: oldest
+tool results dropped first, then oldest turns. An exchange that
 fails or whose browser disappears is rolled back rather than left as a question with no answer. A
 question needing more than `--max-tool-rounds` rounds is cut off with a "try a narrower question"
 message instead of looping forever, and one arriving past `--max-queued` already waiting for a free
