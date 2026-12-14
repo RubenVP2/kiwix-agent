@@ -16,9 +16,11 @@ a book root has no `/raw` form, and are rendered through an html5ever DOM.
 The Pi Zero 2W has 512 MB of RAM and boots off an SD card, so the build is tuned for size and idle
 memory rather than throughput:
 
-- `opt-level = "s"` with fat LTO, one codegen unit, `panic = "abort"` and symbols stripped.
-  html5ever alone is built `-O3`: it parses every article, and the exception costs 16 KB of
-  binary.
+- `opt-level = "s"` with fat LTO, one codegen unit, and symbols stripped. Panics unwind (the
+  default) rather than abort: `KiwixServer::render` runs html5ever and html2text inside
+  `spawn_blocking` so a panic on one malformed article fails that tool call instead of taking down
+  the server. html5ever alone is built `-O3`: it parses every article, and the exception costs
+  16 KB of binary.
 - A current-thread tokio runtime, in both modes. Stdio serves a single MCP client, and a chat turn
   spends its time waiting on llama-server rather than on a core, so a worker pool sized to the core
   count would only cost thread stacks.
@@ -27,15 +29,17 @@ memory rather than throughput:
 - The binary parses its own arguments and writes its own log lines instead of pulling in clap and
   tracing-subscriber.
 
-Measured on an arm64 macOS development machine, not the Pi itself, since target triple, libc and
-linker differences make cross-platform figures unreliable:
+Measured on development machines, not the Pi itself, since target triple, libc and linker
+differences make cross-platform figures unreliable:
 
-- **Release binary: 2,640,656 bytes** with both modes, **2,507,904 bytes** built
-  `--no-default-features`, about 5% smaller because `reqwest` already pulls `hyper`,
-  `hyper-util`, `bytes`, `http-body-util` and `futures-util`, so all five stay either way; the gap
-  is only `src/web/`, `src/chat/`, the embedded page, and hyper's server half.
-- **Idle RSS: 2,768 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
-  2,944 KB after serving one page request.
+- **Release binary (x86_64 Linux): 3,775,296 bytes** with both modes, **3,552,720 bytes** built
+  `--no-default-features` (about 6% smaller because `reqwest` already pulls `hyper`, `hyper-util`,
+  `bytes`, `http-body-util` and `futures-util`, so all five stay either way; the gap is only
+  `src/web/`, `src/chat/`, the embedded page, and hyper's server half). Keeping unwind tables
+  instead of `panic = "abort"` adds 452,528 bytes to the default build (up from 3,322,768) and
+  407,072 bytes to the MCP-only build (up from 3,145,648).
+- **Idle RSS (arm64 macOS): 2,768 KB** in chat mode, steady from 3 to 30 seconds after start. It
+  rises to 2,944 KB after serving one page request.
 
 ## Tests and CI
 
