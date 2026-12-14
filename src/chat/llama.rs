@@ -24,6 +24,7 @@ const ERROR_BODY_BYTES: usize = 8 * 1024;
 // One SSE line only ever holds a single delta. A partial line past this is a server that will
 // never terminate it, and the agent runs under a container memory limit.
 const MAX_PENDING_BYTES: usize = 1024 * 1024;
+const SKIPPED_CHUNK_PREVIEW_CHARS: usize = 200;
 
 pub struct ToolCall {
     pub id: String,
@@ -31,9 +32,74 @@ pub struct ToolCall {
     pub arguments: String,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Stats {
+    pub prompt_tokens: Option<u64>,
+    pub completion_tokens: Option<u64>,
+    pub prompt_ms: Option<f64>,
+    pub predicted_ms: Option<f64>,
+    pub predicted_per_second: Option<f64>,
+}
+
+impl Stats {
+    pub fn tokens_per_second(&self, elapsed: Duration) -> Option<f64> {
+        if let Some(tps) = self.predicted_per_second {
+            return Some(tps);
+        }
+        let tokens = self.completion_tokens.filter(|&n| n > 0)?;
+        if let Some(ms) = self.predicted_ms.filter(|&ms| ms > 0.0) {
+            return Some(tokens as f64 * 1000.0 / ms);
+        }
+        let secs = elapsed.as_secs_f64();
+        (secs > 0.0).then(|| tokens as f64 / secs)
+    }
+
+    fn merge_usage(&mut self, usage: Usage) {
+        if let Some(prompt) = usage.prompt_tokens {
+            self.prompt_tokens = Some(prompt);
+        }
+        if let Some(completion) = usage.completion_tokens {
+            self.completion_tokens = Some(completion);
+        }
+    }
+
+    fn merge_timings(&mut self, timings: Timings) {
+        if self.prompt_tokens.is_none() {
+            self.prompt_tokens = timings.prompt_n;
+        }
+        if self.completion_tokens.is_none() {
+            self.completion_tokens = timings.predicted_n;
+        }
+        if let Some(prompt_ms) = timings.prompt_ms {
+            self.prompt_ms = Some(prompt_ms);
+        }
+        if let Some(predicted_ms) = timings.predicted_ms {
+            self.predicted_ms = Some(predicted_ms);
+        }
+        if let Some(tps) = timings.predicted_per_second {
+            self.predicted_per_second = Some(tps);
+        }
+    }
+
+    fn into_option(self) -> Option<Self> {
+        if self.prompt_tokens.is_none()
+            && self.completion_tokens.is_none()
+            && self.prompt_ms.is_none()
+            && self.predicted_ms.is_none()
+            && self.predicted_per_second.is_none()
+        {
+            None
+        } else {
+            Some(self)
+        }
+    }
+}
+
 pub struct Completion {
     pub content: String,
     pub tool_calls: Vec<ToolCall>,
+    pub finish_reason: Option<String>,
+    pub stats: Option<Stats>,
 }
 
 pub struct Llama {
@@ -47,6 +113,32 @@ struct Chunk {
     choices: Vec<Choice>,
     #[serde(default)]
     error: Option<ChunkError>,
+    #[serde(default)]
+    usage: Option<Usage>,
+    #[serde(default)]
+    timings: Option<Timings>,
+}
+
+#[derive(Deserialize)]
+struct Usage {
+    #[serde(default)]
+    prompt_tokens: Option<u64>,
+    #[serde(default)]
+    completion_tokens: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct Timings {
+    #[serde(default)]
+    prompt_n: Option<u64>,
+    #[serde(default)]
+    prompt_ms: Option<f64>,
+    #[serde(default)]
+    predicted_n: Option<u64>,
+    #[serde(default)]
+    predicted_ms: Option<f64>,
+    #[serde(default)]
+    predicted_per_second: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -59,6 +151,8 @@ struct ChunkError {
 struct Choice {
     #[serde(default)]
     delta: Delta,
+    #[serde(default)]
+    finish_reason: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -121,6 +215,7 @@ impl Llama {
             "model": MODEL,
             "messages": messages,
             "stream": true,
+            "stream_options": { "include_usage": true },
         });
         if !tools.is_empty() {
             body["tools"] = Value::Array(tools.to_vec());
@@ -148,6 +243,8 @@ impl Llama {
 
         let mut content = String::new();
         let mut calls: BTreeMap<usize, Partial> = BTreeMap::new();
+        let mut finish_reason = None;
+        let mut stats = Stats::default();
         let mut pending = Vec::new();
         let mut stream = response.bytes_stream();
 
@@ -166,8 +263,16 @@ impl Llama {
                 if payload.is_empty() || payload == "[DONE]" {
                     continue;
                 }
-                let Ok(chunk) = serde_json::from_str::<Chunk>(payload) else {
-                    continue;
+                let chunk = match serde_json::from_str::<Chunk>(payload) {
+                    Ok(chunk) => chunk,
+                    Err(err) => {
+                        log_debug!(
+                            "llama";
+                            skipped_chunk = preview(payload, SKIPPED_CHUNK_PREVIEW_CHARS),
+                            error = err,
+                        );
+                        continue;
+                    }
                 };
 
                 if let Some(failure) = chunk.error {
@@ -176,7 +281,18 @@ impl Llama {
                     });
                 }
 
+                if let Some(usage) = chunk.usage {
+                    stats.merge_usage(usage);
+                }
+                if let Some(timings) = chunk.timings {
+                    stats.merge_timings(timings);
+                }
+
                 for choice in chunk.choices {
+                    if let Some(reason) = choice.finish_reason {
+                        finish_reason = Some(reason);
+                    }
+
                     if let Some(text) = choice.delta.content
                         && !text.is_empty()
                     {
@@ -185,6 +301,8 @@ impl Llama {
                             return Ok(Completion {
                                 content,
                                 tool_calls: assemble(calls),
+                                finish_reason,
+                                stats: stats.into_option(),
                             });
                         }
                     }
@@ -217,6 +335,8 @@ impl Llama {
         Ok(Completion {
             content,
             tool_calls: assemble(calls),
+            finish_reason,
+            stats: stats.into_option(),
         })
     }
 }
@@ -264,4 +384,60 @@ fn assemble(calls: BTreeMap<usize, Partial>) -> Vec<ToolCall> {
             arguments: partial.arguments,
         })
         .collect()
+}
+
+fn preview(text: &str, max_chars: usize) -> &str {
+    match text.char_indices().nth(max_chars) {
+        Some((end, _)) => &text[..end],
+        None => text,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_truncates_on_character_boundaries() {
+        assert_eq!(preview("short", 10), "short");
+        assert_eq!(preview("αβγδε", 3), "αβγ");
+    }
+
+    #[test]
+    fn tokens_per_second_prefers_reported_rate_then_predicted_ms_then_elapsed() {
+        let reported = Stats {
+            completion_tokens: Some(100),
+            predicted_ms: Some(2000.0),
+            predicted_per_second: Some(41.5),
+            ..Stats::default()
+        };
+        assert_eq!(
+            reported.tokens_per_second(Duration::from_secs(5)),
+            Some(41.5)
+        );
+
+        let from_predicted = Stats {
+            completion_tokens: Some(100),
+            predicted_ms: Some(2000.0),
+            ..Stats::default()
+        };
+        assert_eq!(
+            from_predicted.tokens_per_second(Duration::from_secs(5)),
+            Some(50.0)
+        );
+
+        let from_elapsed = Stats {
+            completion_tokens: Some(50),
+            ..Stats::default()
+        };
+        assert_eq!(
+            from_elapsed.tokens_per_second(Duration::from_secs(2)),
+            Some(25.0)
+        );
+
+        assert_eq!(
+            Stats::default().tokens_per_second(Duration::from_secs(2)),
+            None
+        );
+    }
 }

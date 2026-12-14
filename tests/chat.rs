@@ -838,3 +838,111 @@ async fn the_question_and_the_answer_land_in_the_history() {
     assert!(contents.contains(&"a question".to_string()));
     assert!(contents.contains(&"an answer".to_string()));
 }
+
+#[tokio::test]
+async fn sse_usage_timings_and_finish_reason_are_parsed_into_the_completion() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_string_contains(r#""include_usage":true"#))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"hello"}}]}"#,
+                r#"{"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":812,"completion_tokens":96},"timings":{"prompt_n":812,"prompt_ms":120.5,"predicted_n":96,"predicted_ms":2310.0,"predicted_per_second":41.5}}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    assert_eq!(completion.content, "hello");
+    assert_eq!(completion.finish_reason.as_deref(), Some("stop"));
+    let stats = completion.stats.expect("stats are populated");
+    assert_eq!(stats.prompt_tokens, Some(812));
+    assert_eq!(stats.completion_tokens, Some(96));
+    assert_eq!(stats.prompt_ms, Some(120.5));
+    assert_eq!(stats.predicted_ms, Some(2310.0));
+    assert_eq!(stats.predicted_per_second, Some(41.5));
+}
+
+#[tokio::test]
+async fn sse_chunks_without_usage_timings_or_finish_reason_leave_stats_empty() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[r#"{"choices":[{"delta":{"content":"plain"}}]}"#]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    assert_eq!(completion.content, "plain");
+    assert_eq!(completion.finish_reason, None);
+    assert_eq!(completion.stats, None);
+}
+
+#[tokio::test]
+async fn sse_timings_alone_populates_token_counts_when_usage_is_absent() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"cut"},"finish_reason":"length"}],"timings":{"prompt_n":400,"predicted_n":64,"predicted_ms":1600.0}}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    assert_eq!(completion.finish_reason.as_deref(), Some("length"));
+    let stats = completion.stats.expect("timings populate stats");
+    assert_eq!(stats.prompt_tokens, Some(400));
+    assert_eq!(stats.completion_tokens, Some(64));
+    assert_eq!(stats.predicted_ms, Some(1600.0));
+    assert_eq!(stats.predicted_per_second, None);
+}
+
+#[tokio::test]
+async fn unparseable_sse_chunks_are_skipped_without_failing_the_stream() {
+    let mock = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"hello"}}]}"#,
+                "not-json-at-all",
+                r#"{"choices":[{"delta":{"content":" world"}}]}"#,
+            ]),
+            "text/event-stream",
+        ))
+        .mount(&mock)
+        .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let completion = llama_for(&mock)
+        .complete(&[json!({"role": "user", "content": "hi"})], &[], &tx)
+        .await
+        .expect("the stream completes");
+
+    assert_eq!(completion.content, "hello world");
+}
