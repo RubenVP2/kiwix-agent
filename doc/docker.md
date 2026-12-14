@@ -39,6 +39,10 @@ rest. A `.env` file next to `compose.yaml` overrides any of it:
 | `KIWIX_CONTEXT_CHARS` | `6000` | character budget, see [Chat mode](chat.md) |
 | `KIWIX_MAX_TOOL_ROUNDS` | `4` | tool rounds one question may take |
 | `KIWIX_MAX_ARTICLE_CHARS` | `10000` for `mcp`, `2000` for the chat agent | longest article slice a tool returns; setting it in `.env` moves both defaults together, not just one |
+| `KIWIX_MAX_ANSWER_TOKENS` | `512` | maximum tokens `llama-server` may generate per reply |
+| `KIWIX_TEMPERATURE` | unset | sampling temperature (`0.0..=2.0`); server default when unset |
+| `KIWIX_SEED` | unset | sampling seed; server default when unset |
+| `KIWIX_LLAMA_API_KEY` | unset | bearer token sent to `llama-server` when it runs with `--api-key` |
 
 `--timeout-secs`, `--max-concurrent` and `--max-queued` have no variable of their own, so they keep
 their defaults in the container whatever `.env` says.

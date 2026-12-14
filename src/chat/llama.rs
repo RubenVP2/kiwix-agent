@@ -1,9 +1,13 @@
 use std::collections::BTreeMap;
+use std::collections::hash_map::RandomState;
+use std::fmt;
+use std::hash::BuildHasher;
 use std::time::Duration;
 
+use bytes::Bytes;
 use futures_util::StreamExt;
 use reqwest::StatusCode;
-use reqwest::header::CONTENT_TYPE;
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::Sender;
@@ -25,6 +29,12 @@ const ERROR_BODY_BYTES: usize = 8 * 1024;
 // never terminate it, and the agent runs under a container memory limit.
 const MAX_PENDING_BYTES: usize = 1024 * 1024;
 const SKIPPED_CHUNK_PREVIEW_CHARS: usize = 200;
+
+// Retry only before the stream opens: llama-server returns 503 while weights are still loading,
+// and a compose container can refuse connections briefly while starting up.
+const MAX_ATTEMPTS: usize = 3;
+const INITIAL_BACKOFF: Duration = Duration::from_millis(500);
+const MAX_BACKOFF: Duration = Duration::from_secs(2);
 
 pub struct ToolCall {
     pub id: String,
@@ -100,11 +110,36 @@ pub struct Completion {
     pub tool_calls: Vec<ToolCall>,
     pub finish_reason: Option<String>,
     pub stats: Option<Stats>,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct LlamaOptions {
+    pub max_tokens: Option<u32>,
+    pub temperature: Option<f64>,
+    pub seed: Option<u64>,
+    pub api_key: Option<String>,
+}
+
+// Redact `api_key` so debug formatting can never leak the bearer token into logs or panics.
+impl fmt::Debug for LlamaOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LlamaOptions")
+            .field("max_tokens", &self.max_tokens)
+            .field("temperature", &self.temperature)
+            .field("seed", &self.seed)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
 }
 
 pub struct Llama {
     http: reqwest::Client,
     endpoint: Url,
+    max_tokens: Option<u32>,
+    temperature: Option<f64>,
+    seed: Option<u64>,
+    auth: Option<HeaderValue>,
 }
 
 #[derive(Deserialize)]
@@ -189,7 +224,21 @@ struct Partial {
 }
 
 impl Llama {
-    pub fn new(base: &Url, idle_timeout: Duration) -> Result<Self, KiwixError> {
+    pub fn new(
+        base: &Url,
+        idle_timeout: Duration,
+        options: LlamaOptions,
+    ) -> Result<Self, KiwixError> {
+        let auth = match options.api_key {
+            Some(key) => {
+                let mut header = HeaderValue::from_str(&format!("Bearer {key}"))
+                    .map_err(|_| KiwixError::InvalidApiKey)?;
+                header.set_sensitive(true);
+                Some(header)
+            }
+            None => None,
+        };
+
         // `read_timeout`, not `timeout`: reqwest's total deadline runs until the response body
         // finishes, so on a streaming endpoint it kills a healthy answer part-written. This bounds
         // silence between chunks instead, which is what a stalled generation actually looks like.
@@ -202,7 +251,15 @@ impl Llama {
         Ok(Self {
             http,
             endpoint: base.join("/v1/chat/completions")?,
+            max_tokens: options.max_tokens,
+            temperature: options.temperature,
+            seed: options.seed,
+            auth,
         })
+    }
+
+    pub fn max_tokens(&self) -> Option<u32> {
+        self.max_tokens
     }
 
     pub async fn complete(
@@ -217,34 +274,31 @@ impl Llama {
             "stream": true,
             "stream_options": { "include_usage": true },
         });
+        if let Some(max_tokens) = self.max_tokens {
+            body["max_tokens"] = json!(max_tokens);
+        }
+        if let Some(temperature) = self.temperature {
+            body["temperature"] = json!(temperature);
+        }
+        if let Some(seed) = self.seed {
+            body["seed"] = json!(seed);
+        }
         if !tools.is_empty() {
             body["tools"] = Value::Array(tools.to_vec());
             body["tool_choice"] = Value::String("auto".to_string());
         }
 
         log_debug!("POST {}", self.endpoint);
-        let payload = serde_json::to_vec(&body).expect("a `Value` built from `json!` serializes");
-        let mut response = self
-            .http
-            .post(self.endpoint.clone())
-            .header(CONTENT_TYPE, "application/json")
-            .body(payload)
-            .send()
-            .await?;
-
-        // Not `error_for_status`: that drops the body, and llama-server puts the one useful line
-        // ("model not loaded", a context-size refusal) in it.
-        let status = response.status();
-        if !status.is_success() {
-            return Err(KiwixError::Model {
-                message: model_failure(status, &error_body(&mut response).await),
-            });
-        }
+        let payload = Bytes::from(
+            serde_json::to_vec(&body).expect("a `Value` built from `json!` serializes"),
+        );
+        let response = self.send_with_retry(payload).await?;
 
         let mut content = String::new();
         let mut calls: BTreeMap<usize, Partial> = BTreeMap::new();
         let mut finish_reason = None;
         let mut stats = Stats::default();
+        let mut truncated = false;
         let mut pending = Vec::new();
         let mut stream = response.bytes_stream();
 
@@ -290,6 +344,9 @@ impl Llama {
 
                 for choice in chunk.choices {
                     if let Some(reason) = choice.finish_reason {
+                        if reason == "length" {
+                            truncated = true;
+                        }
                         finish_reason = Some(reason);
                     }
 
@@ -303,6 +360,7 @@ impl Llama {
                                 tool_calls: assemble(calls),
                                 finish_reason,
                                 stats: stats.into_option(),
+                                truncated,
                             });
                         }
                     }
@@ -337,8 +395,72 @@ impl Llama {
             tool_calls: assemble(calls),
             finish_reason,
             stats: stats.into_option(),
+            truncated,
         })
     }
+
+    async fn send_with_retry(&self, payload: Bytes) -> Result<reqwest::Response, KiwixError> {
+        for attempt in 0..MAX_ATTEMPTS {
+            let mut request = self
+                .http
+                .post(self.endpoint.clone())
+                .header(CONTENT_TYPE, "application/json");
+            if let Some(auth) = &self.auth {
+                request = request.header(AUTHORIZATION, auth.clone());
+            }
+
+            match request.body(payload.clone()).send().await {
+                Ok(mut response) => {
+                    let status = response.status();
+                    if status == StatusCode::SERVICE_UNAVAILABLE && attempt + 1 < MAX_ATTEMPTS {
+                        let delay = backoff_delay(attempt);
+                        log_debug!(
+                            "llama-server returned 503 (attempt {}/{MAX_ATTEMPTS}), retrying in {}ms",
+                            attempt + 1,
+                            delay.as_millis()
+                        );
+                        tokio::time::sleep(delay).await;
+                        continue;
+                    }
+
+                    // Not `error_for_status`: that drops the body, and llama-server puts the one
+                    // useful line ("model not loaded", a context-size refusal) in it.
+                    if !status.is_success() {
+                        return Err(KiwixError::Model {
+                            message: model_failure(status, &error_body(&mut response).await),
+                        });
+                    }
+
+                    return Ok(response);
+                }
+                Err(err) if err.is_connect() && attempt + 1 < MAX_ATTEMPTS => {
+                    let delay = backoff_delay(attempt);
+                    log_debug!(
+                        "could not connect to llama-server (attempt {}/{MAX_ATTEMPTS}), retrying in {}ms",
+                        attempt + 1,
+                        delay.as_millis()
+                    );
+                    tokio::time::sleep(delay).await;
+                }
+                Err(err) => return Err(err.into()),
+            }
+        }
+
+        unreachable!("MAX_ATTEMPTS is at least 1 and the last iteration always returns")
+    }
+}
+
+fn backoff_delay(attempt: usize) -> Duration {
+    let shift = u32::try_from(attempt).unwrap_or(u32::MAX).min(10);
+    let base = INITIAL_BACKOFF
+        .saturating_mul(1u32 << shift)
+        .min(MAX_BACKOFF);
+    let jitter_cap = (base.as_millis() as u64) / 4;
+    if jitter_cap == 0 {
+        return base;
+    }
+    let rand = RandomState::new().hash_one(attempt);
+    base + Duration::from_millis(rand % jitter_cap)
 }
 
 async fn error_body(response: &mut reqwest::Response) -> String {

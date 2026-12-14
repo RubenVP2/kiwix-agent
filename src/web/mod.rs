@@ -56,18 +56,28 @@ pub struct State {
     next_request_id: AtomicU64,
 }
 
+// Approximate English characters per token, matching `chat::history::cost`.
+const CHARS_PER_ANSWER_TOKEN: usize = 4;
+
+fn answer_reserve_for(context_chars: usize, max_answer_tokens: Option<u32>) -> usize {
+    match max_answer_tokens {
+        Some(tokens) => (tokens as usize).saturating_mul(CHARS_PER_ANSWER_TOKEN),
+        None => answer_reserve_chars(context_chars),
+    }
+}
+
 // `--context-chars` bounds the whole context window, so the system prompt, the tool schemas, and
 // the reserve for the model's answer come out before the turns share what is left.
-fn turn_budget(context_chars: usize, fixed_chars: usize) -> usize {
+fn turn_budget(context_chars: usize, fixed_chars: usize, answer_reserve: usize) -> usize {
     context_chars
         .saturating_sub(fixed_chars)
-        .saturating_sub(answer_reserve_chars(context_chars))
+        .saturating_sub(answer_reserve)
 }
 
 impl State {
     pub fn new(chat: Chat, config: &WebConfig) -> Self {
-        let reserve = answer_reserve_chars(config.context_chars);
-        let turns = turn_budget(config.context_chars, chat.fixed_chars());
+        let reserve = answer_reserve_for(config.context_chars, chat.max_answer_tokens());
+        let turns = turn_budget(config.context_chars, chat.fixed_chars(), reserve);
         if turns < MIN_TURN_CHARS {
             log_warn!(
                 "--context-chars {} leaves under {MIN_TURN_CHARS} characters for the conversation \
@@ -268,6 +278,7 @@ fn encode(update: &Update) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::LlamaOptions;
     use crate::chat::history::Turn;
     use crate::config::Config;
     use url::Url;
@@ -298,7 +309,8 @@ mod tests {
 
     fn test_state(context_chars: usize) -> (State, usize) {
         let llama_url = "http://127.0.0.1:8081".parse().expect("a valid URL");
-        let chat = Chat::new(&Config::default(), &llama_url, 4).expect("the chat builds");
+        let chat = Chat::new(&Config::default(), &llama_url, 4, LlamaOptions::default())
+            .expect("the chat builds");
         let fixed = chat.fixed_chars();
         let config = WebConfig {
             listen: "127.0.0.1:0".parse().expect("a valid address"),
@@ -311,21 +323,41 @@ mod tests {
 
     #[test]
     fn turn_budget_subtracts_the_fixed_overhead_and_the_answer_reserve() {
-        assert_eq!(turn_budget(6_000, 2_400), 2_100);
-        assert_eq!(turn_budget(8_000, 2_400), 3_600);
+        assert_eq!(
+            turn_budget(6_000, 2_400, answer_reserve_for(6_000, None)),
+            2_100
+        );
+        assert_eq!(
+            turn_budget(8_000, 2_400, answer_reserve_for(8_000, None)),
+            3_600
+        );
+        assert_eq!(
+            turn_budget(6_000, 2_400, answer_reserve_for(6_000, Some(512))),
+            1_552
+        );
     }
 
     #[test]
     fn turn_budget_saturates_at_zero_when_context_is_too_small() {
-        assert_eq!(turn_budget(2_000, 2_400), 0);
-        assert_eq!(turn_budget(3_000, 2_400), 0);
+        assert_eq!(
+            turn_budget(2_000, 2_400, answer_reserve_for(2_000, None)),
+            0
+        );
+        assert_eq!(
+            turn_budget(3_000, 2_400, answer_reserve_for(3_000, None)),
+            0
+        );
     }
 
     #[tokio::test]
     async fn state_new_deducts_the_answer_reserve_from_session_history() {
         let context_chars = 6_000;
         let (state, fixed) = test_state(context_chars);
-        let turns_budget = turn_budget(context_chars, fixed);
+        let turns_budget = turn_budget(
+            context_chars,
+            fixed,
+            answer_reserve_for(context_chars, None),
+        );
         let without_reserve = context_chars - fixed;
         assert!(turns_budget < without_reserve);
 
@@ -370,7 +402,8 @@ mod tests {
     fn request_ids_increase_monotonically_from_one() {
         let kiwix = Url::parse("http://127.0.0.1:8080").expect("valid URL");
         let llama = Url::parse("http://127.0.0.1:8081").expect("valid URL");
-        let chat = Chat::new(&Config::new(kiwix), &llama, 4).expect("chat builds");
+        let chat = Chat::new(&Config::new(kiwix), &llama, 4, LlamaOptions::default())
+            .expect("chat builds");
         let config = WebConfig {
             listen: "127.0.0.1:0".parse().expect("valid address"),
             max_concurrent: 1,

@@ -5,11 +5,11 @@ use rmcp::{ServiceExt, transport::stdio};
 use url::Url;
 
 #[cfg(feature = "chat")]
-use kiwix_agent::chat::Chat;
+use kiwix_agent::chat::{Chat, LlamaOptions};
 use kiwix_agent::config::{
     CHAT_MAX_ARTICLE_CHARS, DEFAULT_CONTEXT_CHARS, DEFAULT_KIWIX_URL, DEFAULT_LISTEN,
-    DEFAULT_LLAMA_URL, DEFAULT_MAX_ARTICLE_CHARS, DEFAULT_MAX_CONCURRENT, DEFAULT_MAX_QUEUED,
-    DEFAULT_MAX_TOOL_ROUNDS, DEFAULT_TIMEOUT_SECS,
+    DEFAULT_LLAMA_URL, DEFAULT_MAX_ANSWER_TOKENS, DEFAULT_MAX_ARTICLE_CHARS,
+    DEFAULT_MAX_CONCURRENT, DEFAULT_MAX_QUEUED, DEFAULT_MAX_TOOL_ROUNDS, DEFAULT_TIMEOUT_SECS,
 };
 #[cfg(feature = "chat")]
 use kiwix_agent::web::WebConfig;
@@ -23,7 +23,6 @@ struct Options {
     max_article_chars: usize,
 }
 
-#[cfg_attr(test, derive(Debug))]
 #[cfg_attr(not(feature = "chat"), allow(dead_code))]
 struct ChatOptions {
     kiwix: Options,
@@ -31,14 +30,40 @@ struct ChatOptions {
     listen: SocketAddr,
     context_chars: usize,
     max_tool_rounds: u32,
+    max_answer_tokens: u32,
+    temperature: Option<f64>,
+    seed: Option<u64>,
+    llama_api_key: Option<String>,
     max_concurrent: usize,
     max_queued: usize,
+}
+
+#[cfg(test)]
+impl std::fmt::Debug for ChatOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatOptions")
+            .field("kiwix", &self.kiwix)
+            .field("llama_url", &self.llama_url)
+            .field("listen", &self.listen)
+            .field("context_chars", &self.context_chars)
+            .field("max_tool_rounds", &self.max_tool_rounds)
+            .field("max_answer_tokens", &self.max_answer_tokens)
+            .field("temperature", &self.temperature)
+            .field("seed", &self.seed)
+            .field(
+                "llama_api_key",
+                &self.llama_api_key.as_ref().map(|_| "[redacted]"),
+            )
+            .field("max_concurrent", &self.max_concurrent)
+            .field("max_queued", &self.max_queued)
+            .finish()
+    }
 }
 
 #[cfg_attr(test, derive(Debug))]
 enum Action {
     Mcp(Options),
-    Chat(ChatOptions),
+    Chat(Box<ChatOptions>),
     Help,
     Version,
 }
@@ -63,9 +88,13 @@ fn help() -> String {
         format!(
             "\nChat mode options:\n\
              \x20 --llama-url <URL>          Base URL of llama-server [env: LLAMA_URL] [default: {DEFAULT_LLAMA_URL}]\n\
+             \x20 --llama-api-key <KEY>      Bearer token sent to llama-server [env: KIWIX_LLAMA_API_KEY]\n\
              \x20 --listen <ADDR>            Address to serve the page on [env: KIWIX_LISTEN] [default: {DEFAULT_LISTEN}]\n\
              \x20 --context-chars <N>        Characters sent to llama-server, system prompt and tool schemas included [env: KIWIX_CONTEXT_CHARS] [default: {DEFAULT_CONTEXT_CHARS}]\n\
              \x20 --max-tool-rounds <N>      Tool calls per question [env: KIWIX_MAX_TOOL_ROUNDS] [default: {DEFAULT_MAX_TOOL_ROUNDS}]\n\
+             \x20 --max-answer-tokens <N>    Tokens llama-server may generate per reply, at least 1 [env: KIWIX_MAX_ANSWER_TOKENS] [default: {DEFAULT_MAX_ANSWER_TOKENS}]\n\
+             \x20 --temperature <F>          Sampling temperature, 0.0..=2.0 [env: KIWIX_TEMPERATURE]\n\
+             \x20 --seed <N>                 Sampling seed [env: KIWIX_SEED]\n\
              \x20 --max-concurrent <N>       Answers generated at once [env: KIWIX_MAX_CONCURRENT] [default: {DEFAULT_MAX_CONCURRENT}]\n\
              \x20 --max-queued <N>           Questions waiting for a slot [env: KIWIX_MAX_QUEUED] [default: {DEFAULT_MAX_QUEUED}]\n"
         )
@@ -135,9 +164,13 @@ where
     let mut timeout_arg = None;
     let mut article_chars_arg = None;
     let mut llama_arg = None;
+    let mut llama_api_key_arg = None;
     let mut listen_arg = None;
     let mut context_arg = None;
     let mut rounds_arg = None;
+    let mut answer_tokens_arg = None;
+    let mut temperature_arg = None;
+    let mut seed_arg = None;
     let mut concurrent_arg = None;
     let mut queued_arg = None;
     let mut index = 0;
@@ -158,9 +191,13 @@ where
             "--timeout-secs" => &mut timeout_arg,
             "--max-article-chars" => &mut article_chars_arg,
             "--llama-url" if chat => &mut llama_arg,
+            "--llama-api-key" if chat => &mut llama_api_key_arg,
             "--listen" if chat => &mut listen_arg,
             "--context-chars" if chat => &mut context_arg,
             "--max-tool-rounds" if chat => &mut rounds_arg,
+            "--max-answer-tokens" if chat => &mut answer_tokens_arg,
+            "--temperature" if chat => &mut temperature_arg,
+            "--seed" if chat => &mut seed_arg,
             "--max-concurrent" if chat => &mut concurrent_arg,
             "--max-queued" if chat => &mut queued_arg,
             other => return Err(format!("unexpected argument `{other}`; try --help")),
@@ -211,7 +248,11 @@ where
         .or_else(|| env("KIWIX_LISTEN"))
         .unwrap_or_else(|| DEFAULT_LISTEN.to_string());
 
-    Ok(Action::Chat(ChatOptions {
+    let raw_temperature =
+        temperature_arg.or_else(|| env("KIWIX_TEMPERATURE").filter(|v| !v.trim().is_empty()));
+    let raw_seed = seed_arg.or_else(|| env("KIWIX_SEED").filter(|v| !v.trim().is_empty()));
+
+    Ok(Action::Chat(Box::new(ChatOptions {
         kiwix,
         llama_url: http_url("--llama-url", &raw_llama, DEFAULT_LLAMA_URL)?,
         listen: listen_addr(&raw_listen)?,
@@ -229,6 +270,16 @@ where
                 .as_deref(),
             DEFAULT_MAX_TOOL_ROUNDS,
         )?,
+        max_answer_tokens: positive(
+            "--max-answer-tokens",
+            answer_tokens_arg
+                .or_else(|| env("KIWIX_MAX_ANSWER_TOKENS"))
+                .as_deref(),
+            DEFAULT_MAX_ANSWER_TOKENS,
+        )?,
+        temperature: temperature(raw_temperature.as_deref())?,
+        seed: optional_u64("--seed", raw_seed.as_deref())?,
+        llama_api_key: api_key(llama_api_key_arg, env("KIWIX_LLAMA_API_KEY"))?,
         max_concurrent: positive(
             "--max-concurrent",
             concurrent_arg
@@ -241,7 +292,40 @@ where
             queued_arg.or_else(|| env("KIWIX_MAX_QUEUED")).as_deref(),
             DEFAULT_MAX_QUEUED,
         )?,
-    }))
+    })))
+}
+
+fn temperature(raw: Option<&str>) -> Result<Option<f64>, String> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+
+    match raw.trim().parse::<f64>() {
+        Ok(value) if value.is_finite() && (0.0..=2.0).contains(&value) => Ok(Some(value)),
+        Ok(_) => Err("`--temperature` must be between 0.0 and 2.0".to_string()),
+        Err(err) => Err(format!("`--temperature` is not a number: {err}")),
+    }
+}
+
+fn optional_u64(flag: &str, raw: Option<&str>) -> Result<Option<u64>, String> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+
+    raw.trim()
+        .parse::<u64>()
+        .map(Some)
+        .map_err(|err| format!("`{flag}` is not a non-negative integer: {err}"))
+}
+
+fn api_key(flag: Option<String>, env: Option<String>) -> Result<Option<String>, String> {
+    if let Some(key) = flag {
+        if key.is_empty() {
+            return Err("`--llama-api-key` must not be empty".to_string());
+        }
+        return Ok(Some(key));
+    }
+    Ok(env.filter(|key| !key.is_empty()))
 }
 
 fn http_url(flag: &str, raw: &str, example: &str) -> Result<Url, String> {
@@ -332,7 +416,13 @@ async fn serve(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(feature = "chat")]
 async fn chat(config: &Config, options: &ChatOptions) -> Result<(), Box<dyn std::error::Error>> {
-    let chat = Chat::new(config, &options.llama_url, options.max_tool_rounds)?;
+    let llama = LlamaOptions {
+        max_tokens: Some(options.max_answer_tokens),
+        temperature: options.temperature,
+        seed: options.seed,
+        api_key: options.llama_api_key.clone(),
+    };
+    let chat = Chat::new(config, &options.llama_url, options.max_tool_rounds, llama)?;
     let web = WebConfig {
         listen: options.listen,
         max_concurrent: options.max_concurrent,
@@ -522,7 +612,7 @@ mod tests {
         let mut argv: Vec<String> = vec!["chat".to_string()];
         argv.extend(args.iter().map(|arg| arg.to_string()));
         match parse(&argv, |_| None)? {
-            Action::Chat(options) => Ok(options),
+            Action::Chat(options) => Ok(*options),
             _ => Err("not a chat".to_string()),
         }
     }
@@ -536,8 +626,115 @@ mod tests {
         assert_eq!(options.listen.to_string(), "0.0.0.0:9000");
         assert_eq!(options.context_chars, 6_000);
         assert_eq!(options.max_tool_rounds, 4);
+        assert_eq!(options.max_answer_tokens, 512);
+        assert_eq!(options.temperature, None);
+        assert_eq!(options.seed, None);
+        assert_eq!(options.llama_api_key, None);
         assert_eq!(options.max_concurrent, 1);
         assert_eq!(options.max_queued, 4);
+    }
+
+    #[cfg(feature = "chat")]
+    #[test]
+    fn chat_accepts_generation_controls_and_api_key_flags() {
+        let options = run_chat(&[
+            "--max-answer-tokens",
+            "256",
+            "--temperature",
+            "0.7",
+            "--seed",
+            "42",
+            "--llama-api-key",
+            "secret-token",
+        ])
+        .unwrap();
+
+        assert_eq!(options.max_answer_tokens, 256);
+        assert_eq!(options.temperature, Some(0.7));
+        assert_eq!(options.seed, Some(42));
+        assert_eq!(options.llama_api_key.as_deref(), Some("secret-token"));
+        assert!(!format!("{options:?}").contains("secret-token"));
+        assert!(format!("{options:?}").contains("[redacted]"));
+    }
+
+    #[cfg(feature = "chat")]
+    #[test]
+    fn chat_accepts_temperature_bounds() {
+        assert_eq!(
+            run_chat(&["--temperature", "0.0"]).unwrap().temperature,
+            Some(0.0)
+        );
+        assert_eq!(
+            run_chat(&["--temperature", "2.0"]).unwrap().temperature,
+            Some(2.0)
+        );
+    }
+
+    #[cfg(feature = "chat")]
+    #[test]
+    fn chat_rejects_invalid_generation_controls_and_empty_api_key() {
+        assert!(
+            run_chat(&["--max-answer-tokens", "0"])
+                .unwrap_err()
+                .contains("max-answer-tokens")
+        );
+        for bad in ["-0.1", "2.1", "NaN", "inf", "warm"] {
+            assert!(
+                run_chat(&["--temperature", bad])
+                    .unwrap_err()
+                    .contains("temperature"),
+                "{bad}"
+            );
+        }
+        assert!(run_chat(&["--seed", "-1"]).unwrap_err().contains("seed"));
+        assert!(run_chat(&["--seed", "abc"]).unwrap_err().contains("seed"));
+        assert!(
+            run_chat(&["--llama-api-key", ""])
+                .unwrap_err()
+                .contains("llama-api-key")
+        );
+    }
+
+    #[cfg(feature = "chat")]
+    #[test]
+    fn chat_reads_generation_controls_and_api_key_from_the_environment() {
+        let argv = vec!["chat".to_string()];
+        let options = match parse(&argv, |name| match name {
+            "KIWIX_MAX_ANSWER_TOKENS" => Some("128".to_string()),
+            "KIWIX_TEMPERATURE" => Some("0.5".to_string()),
+            "KIWIX_SEED" => Some("99".to_string()),
+            "KIWIX_LLAMA_API_KEY" => Some("env-key".to_string()),
+            _ => None,
+        })
+        .unwrap()
+        {
+            Action::Chat(options) => options,
+            _ => panic!("expected a chat"),
+        };
+
+        assert_eq!(options.max_answer_tokens, 128);
+        assert_eq!(options.temperature, Some(0.5));
+        assert_eq!(options.seed, Some(99));
+        assert_eq!(options.llama_api_key.as_deref(), Some("env-key"));
+    }
+
+    #[cfg(feature = "chat")]
+    #[test]
+    fn chat_treats_empty_optional_environment_variables_as_unset() {
+        let argv = vec!["chat".to_string()];
+        let options = match parse(&argv, |name| match name {
+            "KIWIX_TEMPERATURE" | "KIWIX_SEED" | "KIWIX_LLAMA_API_KEY" => Some(String::new()),
+            _ => None,
+        })
+        .unwrap()
+        {
+            Action::Chat(options) => options,
+            _ => panic!("expected a chat"),
+        };
+
+        assert_eq!(options.temperature, None);
+        assert_eq!(options.seed, None);
+        assert_eq!(options.llama_api_key, None);
     }
 
     #[cfg(feature = "chat")]

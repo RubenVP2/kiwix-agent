@@ -22,6 +22,8 @@ pub const DEFAULT_CONTEXT_CHARS: usize = 6_000;
 
 pub const DEFAULT_MAX_TOOL_ROUNDS: u32 = 4;
 
+pub const DEFAULT_MAX_ANSWER_TOKENS: u32 = 512;
+
 pub const DEFAULT_MAX_CONCURRENT: usize = 1;
 
 pub const DEFAULT_MAX_QUEUED: usize = 4;
