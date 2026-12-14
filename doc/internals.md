@@ -37,21 +37,31 @@ linker differences make cross-platform figures unreliable:
 - **Idle RSS: 2,768 KB** in chat mode, steady from 3 to 30 seconds after start. It rises to
   2,944 KB after serving one page request.
 
-## Tests
+## Tests and CI
+
+Run the same checks CI runs before opening a pull request:
 
 ```bash
-cargo fmt --check
-cargo test
-cargo clippy --all-targets -- -D warnings
-cargo clippy --all-targets --no-default-features -- -D warnings
-cargo build --release --no-default-features
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo clippy --locked --all-targets --no-default-features -- -D warnings
+cargo test --locked --all-features
+cargo test --locked --no-default-features
+cargo deny check   # optional locally; requires cargo-deny
 ```
 
-The two `--no-default-features` lines are the only guard on the MCP-only build. `tests/chat.rs` and
-`tests/web.rs` open with `#![cfg(feature = "chat")]`, so with the feature off they compile down to
-empty test binaries instead of being skipped by cargo; `tests/integration.rs` runs in both
-configurations. Without the light clippy run, a stale import in `src/main.rs` would surface only when
-someone finally tried the build.
+The two `--no-default-features` lines guard the MCP-only build. `tests/chat.rs` and `tests/web.rs`
+open with `#![cfg(feature = "chat")]`, so with the feature off they compile down to empty test
+binaries instead of being skipped by cargo; `tests/integration.rs` runs in both configurations.
+Without the light clippy run, a stale import in `src/main.rs` would surface only when someone
+finally tried the build.
+
+`.github/workflows/ci.yml` runs the commands above on pushes to `main` and pull requests, along
+with an MSRV check against the `rust-version` pinned in `Cargo.toml`, `cargo-deny` against
+`deny.toml` (advisories, minimal license allow-list, duplicate versions, crates.io-only sources),
+and non-pushing builds of the `mcp` and `chat` Docker targets. Crate-wide lints — including
+`unsafe_code = "forbid"` — live in `Cargo.toml` under `[lints]` so they apply uniformly to the
+library, binary and integration tests.
 
 `tests/fixtures/` holds payloads captured verbatim from a live Kiwix instance: an OpenSearch feed,
 an OPDS feed, a rejection body, and two ZIM articles with very different markup. `tests/integration.rs`
